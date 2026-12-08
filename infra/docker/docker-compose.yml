@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment: { POSTGRES_DB: evfn, POSTGRES_USER: evfn, POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-change-me} }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL","pg_isready -U evfn"], interval: 5s, timeout: 3s, retries: 10 }
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    command: redis-server --appendonly yes
+  api:
+    build: { context: ../.., dockerfile: infra/docker/Dockerfile.api }
+    environment:
+      ConnectionStrings__Default: "Host=postgres;Database=evfn;Username=evfn;Password=${POSTGRES_PASSWORD:-dev-only-change-me}"
+      Redis__ConnectionString: "redis:6379"
+      ASPNETCORE_ENVIRONMENT: Development
+    ports: ["8080:8080"]
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_started } }
+volumes: { pgdata: {} }

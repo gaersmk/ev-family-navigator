@@ -1,0 +1,11 @@
+name: Deploy
+on: { push: { branches: [main] } }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with: { creds: ${{ secrets.AZURE_CREDENTIALS }} }
+      - run: az acr build --registry evfnprod --image evfn-api:${{ github.sha }} -f infra/docker/Dockerfile.api .
+      - run: az containerapp update --name evfn-api --resource-group evfn-prod --image evfnprod.azurecr.io/evfn-api:${{ github.sha }}

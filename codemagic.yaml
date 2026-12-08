@@ -1,0 +1,22 @@
+# Codemagic alternative — 500 free macOS minutes/month, no credit card.
+# Sign in at codemagic.io with GitHub, connect this repo, pick this workflow.
+workflows:
+  ios-simulator:
+    name: iOS Simulator Build
+    instance_type: mac_mini_m2
+    environment:
+      xcode: 16.0
+      groups: []
+    scripts:
+      - name: Generate Xcode project
+        script: |
+          brew install xcodegen
+          xcodegen --spec apps/ios/project.yml
+      - name: Build and test
+        script: |
+          xcodebuild -project apps/ios/EVFamilyNavigator.xcodeproj \
+            -scheme EVFamilyNavigator \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -configuration Debug build test
+    artifacts:
+      - ~/Library/Developer/Xcode/DerivedData/**/Build/Products/Debug-iphonesimulator/EVFamilyNavigator.app

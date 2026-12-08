@@ -1,0 +1,26 @@
+openapi: 3.1.0
+info: { title: EV Family Navigator API, version: 1.0.0 }
+servers: [{ url: https://api.evfamilynavigator.sg/v1 }]
+security: [{ bearerAuth: [] }]
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  schemas:
+    PlanTripRequest:
+      type: object
+      required: [origin_lat, origin_lng, dest_lat, dest_lng, vehicle_id, start_soc_percent]
+      properties:
+        origin_lat: { type: number } ; origin_lng: { type: number }
+        dest_lat: { type: number } ; dest_lng: { type: number }
+        vehicle_id: { type: string, format: uuid }
+        start_soc_percent: { type: number, minimum: 0, maximum: 100 }
+        min_arrival_soc_percent: { type: number, default: 20 }
+        child_ages: { type: array, items: { type: integer } }
+        avoid_tolls: { type: boolean, default: false }
+        connector_types: { type: array, items: { type: string, enum: [CCS, NACS, CHAdeMO, Type2] } }
+paths:
+  /trips/plan: { post: { summary: Plan a trip with charging stops, operationId: planTrip } }
+  /charging/stations/nearby: { get: { summary: Nearby charging stations, operationId: nearbyStations } }
+  /parking/nearby: { get: { summary: Nearby parking, operationId: nearbyParking } }
+  /traffic/reports: { post: { summary: Submit a traffic report, operationId: submitReport } }
+  /family/stops: { get: { summary: Child-friendly stops along a route, operationId: familyStops } }
+  /auth/apple: { post: { summary: Exchange Apple identity token for JWT, operationId: appleAuth } }

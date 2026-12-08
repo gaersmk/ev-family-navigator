@@ -1,0 +1,16 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '9.0.x' }
+      - run: dotnet build apps/backend/EVFamilyNavigator.sln -c Release
+      - run: dotnet test apps/backend/EVFamilyNavigator.sln -c Release --no-build
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -project apps/ios/EVFamilyNavigator.xcodeproj -scheme EVFamilyNavigator -destination 'platform=iOS Simulator,name=iPhone 16' build test

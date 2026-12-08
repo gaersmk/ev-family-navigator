@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>UIApplicationSceneManifest</key><dict>
+<key>UISceneConfigurations</key><dict>
+<key>CPTemplateApplicationSceneSessionRoleApplication</key><array><dict>
+<key>UISceneConfigurationName</key><string>CarPlay</string>
+<key>UISceneDelegateClassName</key><string>$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate</string>
+</dict></array>
+<key>UIWindowSceneSessionRoleApplication</key><array><dict>
+<key>UISceneConfigurationName</key><string>Default</string>
+<key>UISceneDelegateClassName</key><string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+</dict></array>
+</dict></dict>
+<key>NSLocationWhenInUseUsageDescription</key><string>Location is used for navigation, nearby chargers and parking.</string>
+<key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>Location is used for navigation and trip reminders.</string>
+</dict></plist>

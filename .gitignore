@@ -1,0 +1,10 @@
+# Xcode / iOS
+*.xcuserdata/ DerivedData/ *.xcuserstate build/ *.ipa *.dSYM.zip
+apps/ios/**/*.xcworkspace/xcuserdata
+# .NET
+bin/ obj/ *.user *.suo .vs/ TestResults/
+# Secrets — NEVER commit
+*.env appsettings.*.json !appsettings.json !appsettings.Development.json
+*.pfx *.p12 *.key *.pem secrets.json
+# Misc
+.DS_Store node_modules/ .idea/

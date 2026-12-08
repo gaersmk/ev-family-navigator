@@ -1,0 +1,36 @@
+name: iOS Build (no Mac needed — runs on a cloud Mac)
+# Trigger: push to main, or Run workflow button in GitHub.
+# Cost: free on a public repo; on a private repo it uses your GitHub free
+# allowance (2,000 min/month) and macOS minutes count 10x.
+# This job builds + tests for the SIMULATOR — no Apple Developer account,
+# no signing certificate, no provisioning profile needed.
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+  workflow_dispatch: {}
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 16
+        run: |
+          ls -d /Applications/Xcode_16*.app 2>/dev/null || ls /Applications | grep -i xcode
+          XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen --spec apps/ios/project.yml
+      - name: Build + test (simulator)
+        run: |
+          xcodebuild -project apps/ios/EVFamilyNavigator.xcodeproj \
+            -scheme EVFamilyNavigator \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -configuration Debug build test
+      - name: Upload built app
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: EVFamilyNavigator-simulator-app, path: ~/Library/Developer/Xcode/DerivedData/**/Build/Products/Debug-iphonesimulator/EVFamilyNavigator.app }

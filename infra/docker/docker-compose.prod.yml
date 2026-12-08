@@ -1,0 +1,10 @@
+services:
+  api:
+    image: evfn.azurecr.io/evfn-api:${TAG:-latest}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: ${DATABASE_URL:?}
+      Redis__ConnectionString: ${REDIS_URL:?}
+    ports: ["8080:8080"]
+    deploy: { replicas: 2, resources: { limits: { cpus: '1.0', memory: 1G } } }
+    healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:8080/health"], interval: 10s, timeout: 3s, retries: 3 }

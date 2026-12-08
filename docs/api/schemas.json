@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EV Family Navigator API schemas (Phase 2)",
+  "definitions": {
+    "GeoDto": { "type": "object", "required": ["lat", "lng"], "properties": { "lat": { "type": "number", "minimum": -90, "maximum": 90 }, "lng": { "type": "number", "minimum": -180, "maximum": 180 } } },
+    "MoneyDto": { "type": "object", "required": ["minor_units", "currency"], "properties": { "minor_units": { "type": "integer", "minimum": 0 }, "currency": { "type": "string", "pattern": "^[A-Z]{3}$" } } },
+    "UserDto": { "type": "object", "required": ["id", "child_ages", "preferred_connectors"], "properties": { "id": { "type": "string", "format": "uuid" }, "display_name": { "type": ["string", "null"] }, "home": { "$ref": "#/definitions/GeoDto" }, "child_ages": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 17 } }, "preferred_connectors": { "type": "array", "items": { "enum": ["CCS", "NACS", "CHAdeMO", "Type2"] } } } },
+    "VehicleDto": { "type": "object", "required": ["id", "make", "model", "battery_kwh", "efficiency_wh_per_km", "connector_types"], "properties": { "id": { "type": "string", "format": "uuid" }, "make": { "type": "string" }, "model": { "type": "string" }, "battery_kwh": { "type": "number", "exclusiveMinimum": 0 }, "efficiency_wh_per_km": { "type": "number", "exclusiveMinimum": 0 }, "degradation_percent": { "type": "number", "minimum": 0, "maximum": 50 } } },
+    "TripDto": { "type": "object", "required": ["id", "vehicle_id", "origin", "destination", "status"], "properties": { "id": { "type": "string", "format": "uuid" }, "status": { "enum": ["planned", "active", "completed", "cancelled"] }, "start_soc_percent": { "type": "number", "minimum": 0, "maximum": 100 } } },
+    "ChargingStationDto": { "type": "object", "required": ["id", "name", "location", "chargers"], "properties": { "id": { "type": "string", "format": "uuid" }, "reliability_score": { "type": "number", "minimum": 0, "maximum": 1 }, "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 } } },
+    "TrafficAlertDto": { "type": "object", "required": ["id", "kind", "title", "location", "trust_score"], "properties": { "kind": { "enum": ["congestion", "accident", "hazard", "roadblock", "police", "speed_camera", "construction", "flood", "closure"] }, "trust_score": { "type": "integer", "minimum": 0, "maximum": 100 } } },
+    "ReviewDto": { "type": "object", "required": ["id", "target_kind", "target_id", "rating"], "properties": { "rating": { "type": "integer", "minimum": 1, "maximum": 5 } } },
+    "NotificationDto": { "type": "object", "required": ["id", "kind", "title", "body"], "properties": { "kind": { "enum": ["charging_complete", "low_battery", "traffic_alert", "charger_available", "trip_reminder", "price_drop", "family_stop_suggestion", "system"] } } }
+  }
+}

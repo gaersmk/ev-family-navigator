@@ -1,0 +1,20 @@
+name: EVFamilyNavigator
+options: { bundleIdPrefix: sg.evfamilynavigator }
+targets:
+  EVFamilyNavigator:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [EVFamilyNavigator]
+    settings:
+      INFOPLIST_FILE: EVFamilyNavigator/App/Info.plist
+      PRODUCT_BUNDLE_IDENTIFIER: sg.evfamilynavigator.app
+    entitlements: { "com.apple.developer.carplay": true, "com.apple.developer.applesignin": ["Default"] }
+  EVFamilyNavigatorTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [EVFamilyNavigatorTests]
+  EVFamilyNavigatorUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [EVFamilyNavigatorUITests]
