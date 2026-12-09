@@ -4,7 +4,7 @@ struct NotificationsView: View {
     var body: some View {
         List(container.notificationService.notifications) { n in
             HStack(alignment: .top) {
-                Image(systemName: n.kind == .lowBattery ? "battery.25" : n.kind == .trafficAlert ? "exclamationmark.triangle" : "bell")
+                Image(systemName: iconName(for: n))
                     .foregroundStyle(n.isRead ? .secondary : .green)
                 VStack(alignment: .leading) {
                     Text(n.title).font(.headline)
