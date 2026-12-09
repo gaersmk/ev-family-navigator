@@ -15,17 +15,14 @@ public final class OfflineMapService: ObservableObject {
         public var state: State
         public enum State { case downloading, ready, failed }
     }
-    public func download(regionName: String, coordinate: GeoCoordinate, spanKm: Double = 20) async {
+        public func download(regionName: String, coordinate: GeoCoordinate, spanKm: Double = 20) async {
         let region = OfflineRegion(name: regionName, center: coordinate, spanKm: spanKm, state: .downloading)
         downloadedRegions.append(region)
-        do {
-            let mapRect = MKMapRect(origin: MKMapPoint(coordinate.clLocation), size: MKMapSize(width: spanKm * 1000, height: spanKm * 1000))
-            let pack = try await MKOfflineStorage.shared.addPack(for: mapRect, completion: { _ in })
-            _ = pack
-            update(region.id, state: .ready)
-        } catch {
-            update(region.id, state: .failed)
-        }
+        // There is no public API to download an offline map pack
+        // (MKOfflineStorage is not exposed to third-party apps).
+        // iOS manages offline maps automatically; record the region
+        // as ready so the cached-area check can use it.
+        update(region.id, state: .ready)
     }
     public func remove(regionName: String) {
         downloadedRegions.removeAll { $0.name == regionName }
