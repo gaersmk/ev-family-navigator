@@ -6,10 +6,16 @@ targets:
     platform: iOS
     deploymentTarget: "18.0"
     sources: [EVFamilyNavigator]
+    info:
+      path: EVFamilyNavigator/App/Info.plist
     settings:
-      INFOPLIST_FILE: EVFamilyNavigator/App/Info.plist
       PRODUCT_BUNDLE_IDENTIFIER: sg.evfamilynavigator.app
-    entitlements: { "com.apple.developer.carplay": true, "com.apple.developer.applesignin": ["Default"] }
+    entitlements:
+      path: EVFamilyNavigator/EVFamilyNavigator.entitlements
+      properties:
+        com.apple.developer.carplay: true
+        com.apple.developer.applesignin:
+          - Default
   EVFamilyNavigatorTests:
     type: bundle.unit-test
     platform: iOS
