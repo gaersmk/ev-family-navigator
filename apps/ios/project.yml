@@ -20,12 +20,16 @@ targets:
     type: bundle.unit-test
     platform: iOS
     sources: [EVFamilyNavigatorTests]
+    settings:
+      GENERATE_INFOPLIST_FILE: "YES"
     dependencies:
       - target: EVFamilyNavigator
   EVFamilyNavigatorUITests:
     type: bundle.ui-testing
     platform: iOS
     sources: [EVFamilyNavigatorUITests]
+    settings:
+      GENERATE_INFOPLIST_FILE: "YES"
     dependencies:
       - target: EVFamilyNavigator
 schemes:
