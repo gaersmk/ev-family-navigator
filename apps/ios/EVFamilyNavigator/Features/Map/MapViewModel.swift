@@ -1,5 +1,6 @@
 import Foundation
 import MapKit
+import SwiftUI
 @MainActor
 final class MapViewModel: ObservableObject {
     @Published var cameraPosition = MapCameraPosition.region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 1.3521, longitude: 103.8198), span: MKCoordinateSpan(latitudeDelta: 0.2, longitudeDelta: 0.2)))
