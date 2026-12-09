@@ -4,8 +4,7 @@ import CarPlay
 final class CarPlayParkingTemplate {
     static func listTemplate(facilities: [ParkingFacility], destination: GeoCoordinate) -> CPListTemplate {
         let items = facilities.sorted { $0.hasCharging && !$1.hasCharging }.prefix(8).map { f -> CPListItem in
-            CPListItem(text: f.name, detailText: "\(f.walkMinutes(to: destination)) min walk • \(f.hourlyRate.map { "$\($0.major, specifier: "%.2f")/hr" } ?? "—")")
-        }
+            CPListItem(text: f.name, detailText: "\(f.walkMinutes(to: destination)) min walk • \(f.hourlyRate.map { "$" + String(format: "%.2f", $0.major) + "/hr" } ?? "—")")        }
         return CPListTemplate(title: "Parking", sections: [CPListSection(items: Array(items))])
     }
 }
