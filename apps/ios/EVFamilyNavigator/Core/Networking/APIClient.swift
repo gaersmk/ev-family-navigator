@@ -1,6 +1,6 @@
 import Foundation
 
-protocol APIClientProtocol: Sendable {
+public protocol APIClientProtocol: Sendable {
     func get<T: Decodable>(_ path: String, query: [String: String]) async throws -> T
     func post<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T
 }
