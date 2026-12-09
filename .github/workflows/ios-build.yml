@@ -19,11 +19,19 @@ jobs:
         run: brew install xcodegen
       - name: Generate Xcode project
         run: xcodegen --spec apps/ios/project.yml
+      - name: Create simulator
+        run: |
+          UDID=$(xcrun simctl create "EVFamilyNavigator-iPhone16" com.apple.CoreSimulator.SimDeviceType.iPhone-16 com.apple.CoreSimulator.SimRuntime.iOS-18-5) || \
+          UDID=$(xcrun simctl create "EVFamilyNavigator-iPhone16" com.apple.CoreSimulator.SimDeviceType.iPhone-16 com.apple.CoreSimulator.SimRuntime.iOS-18-6) || \
+          UDID=$(xcrun simctl create "EVFamilyNavigator-iPhone16" com.apple.CoreSimulator.SimDeviceType.iPhone-16)
+          echo "DEVICE_ID=$UDID" >> "$GITHUB_ENV"
+          echo "Created simulator $UDID"
+          xcrun simctl list devices available | grep -i "EVFamilyNavigator" || true
       - name: Build + test (simulator)
         run: |
           xcodebuild -project apps/ios/EVFamilyNavigator.xcodeproj \
             -scheme EVFamilyNavigator \
-            -destination 'platform=iOS Simulator,OS=18.5,name=iPhone 16' \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
             -configuration Debug build test
       - name: Upload built app
         if: always()
