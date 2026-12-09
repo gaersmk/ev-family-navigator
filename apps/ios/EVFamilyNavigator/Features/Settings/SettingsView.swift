@@ -14,7 +14,7 @@ struct SettingsView: View {
             }
             Section("Offline maps") {
                 Toggle("Enable offline maps", isOn: $offlineMaps)
-                ForEach(container.offlineMapService.downloadedRegions, id: \.self) { r in Text(r) }
+                ForEach(container.offlineMapService.downloadedRegions) { r in Text(r.name) }
                 Button("Download Singapore region") { Task { await container.offlineMapService.download(regionName: "Singapore", coordinate: GeoCoordinate(latitude: 1.3521, longitude: 103.8198)) } }
             }
             Section("Account") {
