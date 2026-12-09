@@ -10,13 +10,7 @@ struct NotificationsView: View {
                     Text(n.title).font(.headline)
                     Text(n.body).font(.subheadline).foregroundStyle(.secondary)
                     Text(n.createdAt, style: .relative).font(.caption).foregroundStyle(.secondary)
-                    private func iconName(for notification: AppNotification) -> String {
-        switch notification.kind {
-        case .lowBattery: return "battery.25"
-        case .trafficAlert: return "exclamationmark.triangle"
-        default: return "bell"
-        }
-    }
+                }
                 Spacer()
                 if !n.isRead { Circle().fill(Color.green).frame(width: 8, height: 8) }
             }
@@ -25,5 +19,12 @@ struct NotificationsView: View {
         }
         .navigationTitle("Notifications")
         .task { await container.notificationService.load() }
+    }
+    private func iconName(for notification: AppNotification) -> String {
+        switch notification.kind {
+        case .lowBattery: return "battery.25"
+        case .trafficAlert: return "exclamationmark.triangle"
+        default: return "bell"
+        }
     }
 }
