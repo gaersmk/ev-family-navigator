@@ -6,7 +6,7 @@ import MapKit
 final class CarPlayNavigationTemplate {
     static func mapTemplate(trip: Trip) -> CPMapTemplate {
         let template = CPMapTemplate()
-        template.showTripPreviews([CPTrip(origin: MKMapItemForWaypoint(trip.origin), destination: MKMapItemForWaypoint(trip.destination), routeChoices: [])], text: "To \(trip.destination.name)")
+        template.showTripPreviews([CPTrip(origin: MKMapItemForWaypoint(trip.origin), destination: MKMapItemForWaypoint(trip.destination), routeChoices: [])], textConfiguration: CPTripPreviewTextConfiguration(startButtonTitle: "To \(trip.destination.name)", additionalRoutesButtonTitle: nil, overviewButtonTitle: nil))
         return template
     }
 }
