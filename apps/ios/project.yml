@@ -20,7 +20,31 @@ targets:
     type: bundle.unit-test
     platform: iOS
     sources: [EVFamilyNavigatorTests]
+    dependencies:
+      - target: EVFamilyNavigator
   EVFamilyNavigatorUITests:
     type: bundle.ui-testing
     platform: iOS
     sources: [EVFamilyNavigatorUITests]
+    dependencies:
+      - target: EVFamilyNavigator
+schemes:
+  EVFamilyNavigator:
+    build:
+      targets:
+        EVFamilyNavigator: [run, test, profile, analyze, archive]
+        EVFamilyNavigatorTests: [test]
+        EVFamilyNavigatorUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - EVFamilyNavigatorTests
+        - EVFamilyNavigatorUITests
+    archive:
+      config: Release
+    profile:
+      config: Release
+    analyze:
+      config: Debug
