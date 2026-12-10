@@ -5,7 +5,7 @@ struct NotificationsView: View {
         List(container.notificationService.notifications) { n in
             HStack(alignment: .top) {
                 Image(systemName: iconName(for: n))
-                    .foregroundStyle(n.isRead ? .secondary : .green)
+                    .foregroundStyle(n.isRead ? Color.secondary : Color.green)
                 VStack(alignment: .leading) {
                     Text(n.title).font(.headline)
                     Text(n.body).font(.subheadline).foregroundStyle(.secondary)
