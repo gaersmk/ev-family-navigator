@@ -1,7 +1,8 @@
 import XCTest
 final class TripPlannerUITests: XCTestCase {
     func testPlanTripFlow() {
-        let app = XCUIApplication()
+                let app = XCUIApplication()
+        app.launchArguments = ["-uiTestSignedIn"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Plan"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Plan"].tap()
