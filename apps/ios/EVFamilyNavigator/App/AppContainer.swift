@@ -29,7 +29,13 @@ final class AppContainer: ObservableObject {
     lazy var navigationSession = NavigationSession(etaService: etaService, rerouteService: rerouteService)
 
     @Published var session: SessionState = .signedOut
-    func bootstrap() async {
+        func bootstrap() async {
+        // UI tests launch with -uiTestSignedIn to skip Sign in with Apple,
+        // which cannot complete in a simulator. Never set in production.
+        if ProcessInfo.processInfo.arguments.contains("-uiTestSignedIn") {
+            session = .signedIn
+            return
+        }
         session = await authService.restoreSession() ? .signedIn : .signedOut
     }
 }
