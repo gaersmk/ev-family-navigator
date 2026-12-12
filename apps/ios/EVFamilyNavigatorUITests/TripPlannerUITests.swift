@@ -56,6 +56,6 @@ final class TripPlannerUITests: XCTestCase {
         app.tabBars.buttons["Saved"].tap()
         XCTAssertTrue(app.staticTexts["Kuala Lumpur"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Home"].tap()
-        XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Dongfeng 007"].waitForExistence(timeout: 10))
     }
 }
