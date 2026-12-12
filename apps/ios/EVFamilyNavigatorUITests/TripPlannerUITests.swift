@@ -31,6 +31,8 @@ final class TripPlannerUITests: XCTestCase {
         // Lands on Navigate with the active-trip card.
         XCTAssertTrue(app.buttons["Steps"].waitForExistence(timeout: 10), "Navigation card did not appear")
         XCTAssertTrue(app.buttons["End"].exists)
+        app.buttons["Start live navigation"].tap()
+        XCTAssertTrue(app.buttons["End navigation"].waitForExistence(timeout: 10), "Live navigation did not start")
         app.buttons["Steps"].tap()
         XCTAssertTrue(app.navigationBars["Route"].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
