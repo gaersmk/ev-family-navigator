@@ -14,4 +14,7 @@
 </dict></dict>
 <key>NSLocationWhenInUseUsageDescription</key><string>Location is used for navigation, nearby chargers and parking.</string>
 <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>Location is used for navigation and trip reminders.</string>
+<key>UILaunchScreen</key><dict/>
+<key>CFBundleDisplayName</key><string>EV Navigator</string>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 </dict></plist>

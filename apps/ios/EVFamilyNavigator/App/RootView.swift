@@ -16,18 +16,24 @@ struct RootView: View {
 }
 
 struct MainTabView: View {
+    @EnvironmentObject var container: AppContainer
     var body: some View {
-        TabView {
+        TabView(selection: $container.selectedTab) {
             NavigationStack { HomeView() }
                 .tabItem { Label("Home", systemImage: "house.fill") }
+                .tag(0)
             NavigationStack { MapView() }
                 .tabItem { Label("Navigate", systemImage: "map.fill") }
+                .tag(1)
             NavigationStack { TripPlannerView() }
-                .tabItem { Label("Plan", systemImage: "route") }
+                .tabItem { Label("Plan", systemImage: "signpost.right.fill") }
+                .tag(2)
             NavigationStack { ChargingDiscoveryView() }
                 .tabItem { Label("Charge", systemImage: "bolt.car.fill") }
+                .tag(3)
             NavigationStack { FavoritesView() }
                 .tabItem { Label("Saved", systemImage: "bookmark.fill") }
+                .tag(4)
         }
     }
 }

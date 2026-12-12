@@ -29,11 +29,19 @@ final class AppContainer: ObservableObject {
     lazy var navigationSession = NavigationSession(etaService: etaService, rerouteService: rerouteService)
 
     @Published var session: SessionState = .signedOut
-        func bootstrap() async {
+    @Published var selectedTab = 0
+    @Published var activeTrip: Trip?
+    func bootstrap() async {
         // UI tests launch with -uiTestSignedIn to skip Sign in with Apple,
         // which cannot complete in a simulator. Never set in production.
         if ProcessInfo.processInfo.arguments.contains("-uiTestSignedIn") {
             session = .signedIn
+            // CI screenshots: -initialTab 0...4 opens that tab.
+            if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-initialTab"),
+               i + 1 < ProcessInfo.processInfo.arguments.count,
+               let tab = Int(ProcessInfo.processInfo.arguments[i + 1]) {
+                selectedTab = min(4, max(0, tab))
+            }
             return
         }
         session = await authService.restoreSession() ? .signedIn : .signedOut
