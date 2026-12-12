@@ -85,8 +85,8 @@ struct MapView: View {
                         .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
                 }
                 HStack(spacing: 8) {
-                    Button("My location") { vm.centreOnUser() }
-                    Button("Nearest charger") {
+                    Button("Locate") { vm.centreOnUser() }
+                    Button("Charger") {
                         Task {
                             let c = container.locationService.coordinate ?? LocalData.defaultCoordinate
                             await container.chargingService.nearby(c)
@@ -102,6 +102,8 @@ struct MapView: View {
                 }
                 .buttonStyle(.bordered)
                 .font(.subheadline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .padding(8)
                 .background(.thinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
