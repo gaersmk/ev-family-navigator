@@ -7,8 +7,10 @@ struct MapView: View {
     @State private var showReport = false
     @State private var showSteps = false
     @State private var selectedAlert: TrafficAlert?
+    @State private var navTick = 0
     init() { _vm = StateObject(wrappedValue: MapViewModel()) }
     var body: some View {
+        let _ = navTick
         ZStack(alignment: .bottom) {
             Map(position: $vm.cameraPosition) {
                 UserAnnotation()
@@ -158,6 +160,7 @@ struct MapView: View {
                 Task { await reroute(from: here) }
             }
         }
+        .onReceive(container.navigationSession.objectWillChange) { _ in navTick += 1 }
         .onChange(of: container.navigationSession.coordinate) { _, coord in
             guard container.navigationSession.isActive, let coord else { return }
             vm.cameraPosition = .camera(MapCamera(centerCoordinate: coord.clLocation,
