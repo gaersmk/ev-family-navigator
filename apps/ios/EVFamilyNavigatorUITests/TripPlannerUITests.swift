@@ -44,7 +44,7 @@ final class TripPlannerUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("Jurong East")
-        app.buttons["Go"].tap()
+        app.buttons.matching(NSPredicate(format: "label == %@", "Go")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Steps"].waitForExistence(timeout: 60), "Search navigation did not produce a trip")
     }
 
@@ -56,6 +56,6 @@ final class TripPlannerUITests: XCTestCase {
         app.tabBars.buttons["Saved"].tap()
         XCTAssertTrue(app.staticTexts["Kuala Lumpur"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Home"].tap()
-        XCTAssertTrue(app.buttons["Plan a trip"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Plan a trip")).firstMatch.waitForExistence(timeout: 10))
     }
 }
