@@ -45,7 +45,7 @@ final class TripPlannerService: ObservableObject {
         var to = destination
         to.coordinate = destCoord
 
-        let (distanceKm, drivingMinutes, polyline) = await route(from: from.coordinate, to: to.coordinate, avoidTolls: avoidTolls)
+        let (distanceKm, drivingMinutes, polyline, instructions) = await route(from: from.coordinate, to: to.coordinate, avoidTolls: avoidTolls)
         let whPerKm = vehicle.efficiencyWhPerKm
         let minArrival = Soc(20)
 
@@ -85,7 +85,9 @@ final class TripPlannerService: ObservableObject {
                         origin: from, destination: to,
                         waypoints: [from] + stops + [to],
                         route: Route(polyline: polyline, distanceMetres: distanceKm * 1000,
-                                     durationSeconds: drivingMinutes * 60),
+                                     durationSeconds: drivingMinutes * 60,
+                                     legs: [RouteLeg(from: from, to: to, distanceMetres: distanceKm * 1000,
+                                                     durationSeconds: drivingMinutes * 60, instructions: instructions)]),
                         startSoc: startSoc, minArrivalSoc: minArrival, arrivalSoc: arrival,
                         totalMinutes: drivingMinutes + chargingMinutes,
                         drivingMinutes: drivingMinutes, chargingMinutes: chargingMinutes,
@@ -117,7 +119,7 @@ final class TripPlannerService: ObservableObject {
         return known.first(where: { lower.contains($0.0) })?.1
     }
 
-    private func route(from: GeoCoordinate, to: GeoCoordinate, avoidTolls: Bool) async -> (km: Double, minutes: Int, polyline: [GeoCoordinate]) {
+    private func route(from: GeoCoordinate, to: GeoCoordinate, avoidTolls: Bool) async -> (km: Double, minutes: Int, polyline: [GeoCoordinate], instructions: [RouteInstruction]) {
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: from.clLocation))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: to.clLocation))
@@ -131,14 +133,20 @@ final class TripPlannerService: ObservableObject {
             var buffer = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: poly.pointCount)
             poly.getCoordinates(&buffer, range: NSRange(location: 0, length: poly.pointCount))
             coords = buffer.map { GeoCoordinate(latitude: $0.latitude, longitude: $0.longitude) }
-            return (route.distance / 1000, Int((route.expectedTravelTime / 60).rounded()), coords)
+            let steps = route.steps.filter { !$0.instructions.isEmpty }.map { step in
+                RouteInstruction(text: step.instructions, distanceMetres: step.distance,
+                                 coordinate: GeoCoordinate(latitude: step.polyline.coordinate.latitude,
+                                                           longitude: step.polyline.coordinate.longitude),
+                                 maneuver: .straight)
+            }
+            return (route.distance / 1000, Int((route.expectedTravelTime / 60).rounded()), coords, steps)
         }
         // Routing unavailable (e.g. free-account limits): estimate from
         // straight-line distance with a road factor.
         let straightKm = from.distance(to: to) / 1000
         let roadKm = straightKm * 1.3
         let avgKph = roadKm > 50 ? 80.0 : 40.0
-        return (roadKm, Int((roadKm / avgKph * 60).rounded()), [from, to])
+        return (roadKm, Int((roadKm / avgKph * 60).rounded()), [from, to], [])
     }
 
     func loadHistory() async -> [Trip] {
