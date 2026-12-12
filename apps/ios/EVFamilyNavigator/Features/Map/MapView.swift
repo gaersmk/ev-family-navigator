@@ -60,17 +60,6 @@ struct MapView: View {
                 .background(.thinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
 
-                ForEach(container.trafficService.activeAlerts) { alert in
-                    Annotation(alert.title, coordinate: alert.coordinate.clLocation) {
-                        Button { selectedAlert = alert } label: {
-                            Image(systemName: alert.kind.systemImage)
-                                .foregroundStyle(.white)
-                                .padding(6)
-                                .background(Color.orange)
-                                .clipShape(Circle())
-                        }
-                    }
-                }
                 if let trip = container.activeTrip {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("To \(trip.destination.name)").font(.headline)
@@ -131,7 +120,6 @@ struct MapView: View {
         }
         .onChange(of: container.activeTrip?.id) { _, _ in
             if let trip = container.activeTrip { vm.showTrip(trip) }
-            Task { _ = await container.trafficService.loadLiveIncidents() }
         }
         .sheet(item: $selectedAlert) { alert in
             NavigationStack {
@@ -150,7 +138,7 @@ struct MapView: View {
                     }
                 }
                 .navigationTitle("Traffic report")
-                .toolbar { Button("Done") { selectedAlert = nil } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { selectedAlert = nil } } }
             }
             .presentationDetents([.medium])
         }
@@ -160,18 +148,7 @@ struct MapView: View {
         .sheet(isPresented: $showSteps) {
             NavigationStack {
                 List {
-                    ForEach(container.trafficService.activeAlerts) { alert in
-                    Annotation(alert.title, coordinate: alert.coordinate.clLocation) {
-                        Button { selectedAlert = alert } label: {
-                            Image(systemName: alert.kind.systemImage)
-                                .foregroundStyle(.white)
-                                .padding(6)
-                                .background(Color.orange)
-                                .clipShape(Circle())
-                        }
-                    }
-                }
-                if let trip = container.activeTrip {
+                    if let trip = container.activeTrip {
                         Section("Trip") {
                             Text("To \(trip.destination.name)")
                             Text("Arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")% • \(trip.totalMinutes.map { String($0) } ?? "—") min")
@@ -198,7 +175,7 @@ struct MapView: View {
                     }
                 }
                 .navigationTitle("Route")
-                .toolbar { Button("Done") { showSteps = false } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSteps = false } } }
             }
         }
     }
@@ -215,7 +192,9 @@ struct ReportSheet: View {
         NavigationStack {
             List(TrafficAlertKind.allCases, id: \.self) { kind in
                 Button { onReport(kind); dismiss() } label: { Label(kind.displayTitle, systemImage: kind.systemImage) }
-            }.navigationTitle("Report").toolbar { Button("Cancel") { dismiss() } }
+            }
+            .navigationTitle("Report")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
 }
