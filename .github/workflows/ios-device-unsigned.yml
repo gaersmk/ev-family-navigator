@@ -1,0 +1,67 @@
+name: iOS Device (unsigned IPA for sideloading)
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: [".github/workflows/ios-device-unsigned.yml"]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 16
+        run: |
+          ls -d /Applications/Xcode_16*.app 2>/dev/null || ls /Applications | grep -i xcode
+          XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Strip paid entitlements for free sideload signing
+        run: |
+          python3 - <<'PY'
+          import yaml
+          p = "apps/ios/project.yml"
+          d = yaml.safe_load(open(p))
+          # CarPlay and Sign in with Apple need a paid Developer account.
+          # A free Personal Team cannot sign them, so remove for this build only.
+          d["targets"]["EVFamilyNavigator"].pop("entitlements", None)
+          yaml.safe_dump(d, open(p, "w"), sort_keys=False)
+          print(open(p).read())
+          PY
+
+      - name: Generate Xcode project
+        run: xcodegen --spec apps/ios/project.yml
+
+      - name: Build for iPhone (unsigned)
+        run: |
+          xcodebuild -project apps/ios/EVFamilyNavigator.xcodeproj \
+            -scheme EVFamilyNavigator \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "App: $APP"
+          test -n "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry EVFamilyNavigator-unsigned.ipa Payload
+          ls -lh EVFamilyNavigator-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: EVFamilyNavigator-unsigned-ipa
+          path: EVFamilyNavigator-unsigned.ipa
