@@ -6,9 +6,9 @@ struct FavoritesView: View {
             ForEach(container.favoritesService.favorites) { f in
                 HStack {
                     Image(systemName: f.kind == .home ? "house.fill" : f.kind == .work ? "briefcase.fill" : "mappin.circle.fill")
-                    VStack(alignment: .leading) { Text(f.name).font(.headline); if let a = f.address { Text(a).font(.caption).foregroundStyle(.secondary) } }
+                    VStack(alignment: .leading) { Text(f.name).font(.headline).lineLimit(1); if let a = f.address { Text(a).font(.caption).foregroundStyle(.secondary).lineLimit(1) } }
                     Spacer()
-                    NavigationLink("Go") { MapView() }.buttonStyle(.bordered)
+                    NavigationLink("Go") { MapView() }.buttonStyle(.bordered).fixedSize()
                 }
             }.onDelete { idx in
                 for i in idx { Task { await container.favoritesService.remove(container.favoritesService.favorites[i]) } }
