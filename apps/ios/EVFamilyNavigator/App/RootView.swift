@@ -5,7 +5,8 @@ struct RootView: View {
     var body: some View {
         switch container.session {
         case .signedOut:
-            SignInView(viewModel: SignInViewModel(auth: container.authService, onSignedIn: { container.session = .needsOnboarding }))
+            SignInView(viewModel: SignInViewModel(auth: container.authService, onSignedIn: { container.session = .needsOnboarding }),
+                       onGuest: { container.session = .needsOnboarding })
         case .needsOnboarding:
             OnboardingView(onDone: { container.session = .signedIn })
         case .signedIn:
@@ -33,6 +34,7 @@ struct MainTabView: View {
 
 struct SignInView: View {
     @ObservedObject var viewModel: SignInViewModel
+    let onGuest: () -> Void
     var body: some View {
         VStack(spacing: 24) {
             Image(systemName: "bolt.car.fill").font(.system(size: 64)).foregroundStyle(.green)
@@ -40,6 +42,8 @@ struct SignInView: View {
             Text("Family-first EV navigation, charging and stops.").multilineTextAlignment(.center).foregroundStyle(.secondary)
             Button("Continue with Apple") { Task { await viewModel.signIn() } }
                 .buttonStyle(.borderedProminent).controlSize(.large)
+            Button("Continue as guest") { onGuest() }
+                .buttonStyle(.bordered).controlSize(.large)
             if let e = viewModel.error { Text(e).foregroundStyle(.red).font(.footnote) }
         }.padding()
     }
