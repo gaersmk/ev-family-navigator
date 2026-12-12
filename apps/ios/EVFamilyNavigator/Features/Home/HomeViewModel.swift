@@ -17,9 +17,8 @@ final class HomeViewModel: ObservableObject {
         vehicle = container.vehicleService.defaultVehicle
         await container.notificationService.load()
         unreadNotifications = container.notificationService.unreadCount
-        if let coord = container.locationService.coordinate {
-            await container.chargingService.nearby(coord)
-            nearbyChargers = Array(container.chargingService.stations.prefix(3))
-        }
+        let coord = container.locationService.coordinate ?? LocalData.defaultCoordinate
+        await container.chargingService.nearby(coord)
+        nearbyChargers = Array(container.chargingService.stations.prefix(3))
     }
 }
