@@ -1,35 +1,157 @@
 import Foundation
 import CoreLocation
+import AVFoundation
 
-/// Turn-by-turn session: current instruction, distance to next manoeuvre, and
-/// arrival SoC projection. Drives MapView, CarPlay navigation template, and voice.
+/// Live turn-by-turn navigation: GPS follow, progress along the route
+/// polyline, current/next instruction, distance to manoeuvre, voice prompts,
+/// arrival detection, and off-route detection (caller reroutes).
 @MainActor
-public final class NavigationSession: ObservableObject {
+public final class NavigationSession: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published public private(set) var trip: Trip?
-    @Published public private(set) var currentInstruction: RouteInstruction?
-    @Published public private(set) var distanceToNextMetres: Double = 0
     @Published public private(set) var isActive = false
-    private let etaService: ETAService
-    private let rerouteService: TrafficRerouteService
+    @Published public private(set) var currentInstruction: RouteInstruction?
+    @Published public private(set) var nextInstruction: RouteInstruction?
+    @Published public private(set) var distanceToNextMetres: Double = 0
+    @Published public private(set) var remainingMetres: Double = 0
+    @Published public private(set) var remainingMinutes: Int = 0
+    @Published public private(set) var speedKph: Double = 0
+    @Published public private(set) var heading: Double = 0
+    @Published public private(set) var coordinate: GeoCoordinate?
+    @Published public private(set) var hasArrived = false
+    /// Called when the driver is off-route; caller should replan from here.
+    public var onOffRoute: ((GeoCoordinate) -> Void)?
+
+    private let manager = CLLocationManager()
+    private let speaker = AVSpeechSynthesizer()
+    private var polyline: [GeoCoordinate] = []
+    private var cumulative: [Double] = []
+    private var instructions: [RouteInstruction] = []
+    private var stepBoundaries: [Double] = []
+    private var currentStepIndex = 0
+    private var warnedStepIndex = -1
+    private var lastRerouteAt: Date = .distantPast
+    private var offRouteCount = 0
+
     public init(etaService: ETAService, rerouteService: TrafficRerouteService) {
-        self.etaService = etaService; self.rerouteService = rerouteService
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.distanceFilter = 5
+        manager.headingFilter = 5
     }
+
     public func start(trip: Trip) {
-        self.trip = trip; isActive = true
-        currentInstruction = trip.route?.legs.first?.instructions.first
-        if let route = trip.route, let coord = trip.origin.coordinate as GeoCoordinate? {
-            etaService.startTracking(route: route, from: coord)
+        self.trip = trip
+        isActive = true
+        hasArrived = false
+        currentStepIndex = 0
+        warnedStepIndex = -1
+        offRouteCount = 0
+        polyline = trip.route?.polyline ?? []
+        instructions = trip.route?.legs.flatMap { $0.instructions } ?? []
+        cumulative = [0]
+        for i in 1..<max(polyline.count, 1) {
+            cumulative.append(cumulative[i - 1] + polyline[i - 1].distance(to: polyline[i]))
+        }
+        var acc = 0.0
+        stepBoundaries = instructions.map { acc += $0.distanceMetres; return acc }
+        remainingMetres = trip.route?.distanceMetres ?? cumulative.last ?? 0
+        remainingMinutes = trip.drivingMinutes ?? 0
+        updateInstruction(travelled: 0)
+        manager.requestWhenInUseAuthorization()
+        manager.startUpdatingLocation()
+        manager.startUpdatingHeading()
+        speak("Starting navigation to \(trip.destination.name). \(instructions.first?.text ?? "")")
+    }
+
+    public func end() {
+        isActive = false
+        trip = nil
+        currentInstruction = nil
+        nextInstruction = nil
+        manager.stopUpdatingLocation()
+        manager.stopUpdatingHeading()
+        speaker.stopSpeaking(at: .immediate)
+    }
+
+    private func updateInstruction(travelled: Double) {
+        guard !instructions.isEmpty else { return }
+        var idx = stepBoundaries.firstIndex(where: { $0 > travelled }) ?? instructions.count - 1
+        idx = max(idx, currentStepIndex)
+        if idx != currentStepIndex {
+            currentStepIndex = idx
+            speak(instructions[idx].text)
+        }
+        currentInstruction = instructions[currentStepIndex]
+        nextInstruction = currentStepIndex + 1 < instructions.count ? instructions[currentStepIndex + 1] : nil
+        distanceToNextMetres = max(0, (stepBoundaries[currentStepIndex]) - travelled)
+        if distanceToNextMetres < 350, distanceToNextMetres > 80, warnedStepIndex != currentStepIndex,
+           let next = nextInstruction {
+            warnedStepIndex = currentStepIndex
+            speak("In \(Int(distanceToNextMetres / 50) * 50) metres, \(next.text)")
         }
     }
-    public func updateLocation(_ coordinate: GeoCoordinate) {
-        guard let route = trip?.route else { return }
-        let remaining = etaService.remainingDistance(route: route, from: coordinate)
-        distanceToNextMetres = remaining
-        let flat = route.legs.flatMap { $0.instructions }
-        currentInstruction = flat.first
+
+    private func speak(_ text: String) {
+        guard UserDefaults.standard.object(forKey: "voiceGuidance") as? Bool ?? true else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let utterance = AVSpeechUtterance(string: trimmed)
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-SG") ?? AVSpeechSynthesisVoice(language: "en-US")
+        utterance.rate = 0.52
+        speaker.speak(utterance)
     }
-    public func end() {
-        isActive = false; trip = nil; currentInstruction = nil
-        etaService.stop()
+
+    nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let loc = locations.last else { return }
+        Task { @MainActor in self.handle(loc) }
+    }
+    nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        let h = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        Task { @MainActor in if h >= 0 { self.heading = h } }
+    }
+
+    private func handle(_ loc: CLLocation) {
+        guard isActive, let trip else { return }
+        let here = GeoCoordinate(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude)
+        coordinate = here
+        if loc.speed >= 0 { speedKph = loc.speed * 3.6 }
+        if loc.course >= 0 { heading = loc.course }
+        // Arrival
+        if here.distance(to: trip.destination.coordinate) < 60 {
+            if !hasArrived {
+                hasArrived = true
+                speak("You have arrived at \(trip.destination.name).")
+            }
+            remainingMetres = 0
+            remainingMinutes = 0
+            return
+        }
+        guard polyline.count > 1 else { return }
+        // Nearest point on polyline (vertex approximation, dense enough from MapKit)
+        var bestIndex = 0
+        var bestDistance = Double.greatestFiniteMagnitude
+        for (i, p) in polyline.enumerated() {
+            let d = here.distance(to: p)
+            if d < bestDistance { bestDistance = d; bestIndex = i }
+        }
+        let travelled = cumulative[bestIndex]
+        let total = cumulative.last ?? 0
+        remainingMetres = max(0, total - travelled)
+        let avgKph = max(speedKph, 30)
+        remainingMinutes = Int((remainingMetres / 1000 / avgKph * 60).rounded())
+        updateInstruction(travelled: travelled)
+        // Off-route: >70 m from route for 3 consecutive fixes, reroute at most every 30 s
+        if bestDistance > 70 {
+            offRouteCount += 1
+            if offRouteCount >= 3, Date().timeIntervalSince(lastRerouteAt) > 30 {
+                lastRerouteAt = Date()
+                offRouteCount = 0
+                speak("Rerouting.")
+                onOffRoute?(here)
+            }
+        } else {
+            offRouteCount = 0
+        }
     }
 }
