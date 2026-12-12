@@ -10,6 +10,7 @@ targets:
       path: EVFamilyNavigator/App/Info.plist
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: sg.evfamilynavigator.app
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     entitlements:
       path: EVFamilyNavigator/EVFamilyNavigator.entitlements
       properties:
