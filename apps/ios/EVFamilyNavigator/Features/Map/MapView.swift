@@ -11,7 +11,7 @@ struct MapView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             Map(position: $vm.cameraPosition) {
-                MapUserLocation()
+                UserAnnotation()
                 ForEach(container.chargingService.stations) { s in
                     Annotation(s.name, coordinate: s.coordinate.clLocation) {
                         Image(systemName: "bolt.circle.fill").foregroundStyle(.teal).font(.title3)
