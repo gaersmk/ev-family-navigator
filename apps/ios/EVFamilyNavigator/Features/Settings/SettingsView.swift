@@ -1,16 +1,44 @@
 import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var container: AppContainer
+    @AppStorage("routePreference") var routePreference = "fastest"
+    @AppStorage("preferredConnector") var preferredConnector = "CCS"
     @AppStorage("avoidTolls") var avoidTolls = false
     @AppStorage("voiceGuidance") var voiceGuidance = true
     @AppStorage("offlineMapsEnabled") var offlineMaps = false
     @AppStorage("unitSystem") var unitSystem = "metric"
+    @AppStorage("ltaDataMallKey") var ltaDataMallKey = ""
+    @AppStorage("openChargeMapKey") var openChargeMapKey = ""
     var body: some View {
         Form {
-            Section("Navigation") {
+            Section("Preferred route") {
+                Picker("Route preference", selection: $routePreference) {
+                    Text("Fastest (live traffic)").tag("fastest")
+                    Text("Avoid tolls").tag("avoidTolls")
+                    Text("EV efficient").tag("evEfficient")
+                    Text("Family comfort").tag("familyComfort")
+                }
                 Toggle("Avoid tolls", isOn: $avoidTolls)
                 Toggle("Voice guidance", isOn: $voiceGuidance)
                 Picker("Units", selection: $unitSystem) { Text("Metric").tag("metric"); Text("Imperial").tag("imperial") }
+            }
+            Section("Charging") {
+                Picker("My connector", selection: $preferredConnector) {
+                    Text("CCS2").tag("CCS")
+                    Text("Type 2").tag("Type2")
+                    Text("CHAdeMO").tag("CHAdeMO")
+                    Text("NACS").tag("NACS")
+                }
+                Text("Chargers with known connectors are filtered to yours, like Waze plug-type search.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Live data keys (stored on this phone only)") {
+                SecureField("LTA DataMall AccountKey", text: $ltaDataMallKey)
+                Text("Free from datamall.lta.gov.sg — live Singapore traffic incidents, updated about every 2 minutes.")
+                    .font(.caption).foregroundStyle(.secondary)
+                SecureField("OpenChargeMap API key", text: $openChargeMapKey)
+                Text("Free from openchargemap.org — charger connector, power and status where listed.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Offline maps") {
                 Toggle("Enable offline maps", isOn: $offlineMaps)
@@ -24,7 +52,7 @@ struct SettingsView: View {
                     Task { await container.authService.signOut(); container.session = .signedOut }
                 }
             }
-            Section("About") { Text("EV Family Navigator 1.0 (Phase 3) • Singapore launch"); Text("Privacy: location is used only for routing and nearby search.") }
+            Section("About") { Text("EV Family Navigator • Singapore launch"); Text("Privacy: location is used only for routing and nearby search. API keys stay on this phone.") }
         }.navigationTitle("Settings")
     }
 }
