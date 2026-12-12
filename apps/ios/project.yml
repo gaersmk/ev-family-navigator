@@ -10,6 +10,7 @@ targets:
       path: EVFamilyNavigator/App/Info.plist
       properties:
         CFBundleDisplayName: EV Navigator
+        UIUserInterfaceStyle: Dark
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Location is used for navigation, nearby chargers and parking.
