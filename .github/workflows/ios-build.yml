@@ -1,11 +1,16 @@
 name: iOS Build (no Mac needed — runs on a cloud Mac)
+# Trigger: push to main, or Run workflow button in GitHub.
+# Cost: free on a public repo; on a private repo it uses your GitHub free
+# allowance (2,000 min/month) and macOS minutes count 10x.
+# This job builds + tests for the SIMULATOR — no Apple Developer account,
+# no signing certificate, no provisioning profile needed.
 on:
   push: { branches: [main] }
   pull_request: { branches: [main] }
   workflow_dispatch: {}
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode 16
@@ -21,6 +26,10 @@ jobs:
         run: xcodegen --spec apps/ios/project.yml
       - name: Create simulator
         run: |
+          # Create a uniquely-named device and use its ID, so xcodebuild
+          # never has to guess between several "iPhone 16" devices.
+          # (A plain "iPhone 16" name failed before: two matched on iOS 26.2,
+          # and on some runners none is pre-created at all.)
           UDID=$(xcrun simctl create "EVFamilyNavigator-iPhone16" com.apple.CoreSimulator.SimDeviceType.iPhone-16 com.apple.CoreSimulator.SimRuntime.iOS-18-5) || \
           UDID=$(xcrun simctl create "EVFamilyNavigator-iPhone16" com.apple.CoreSimulator.SimDeviceType.iPhone-16 com.apple.CoreSimulator.SimRuntime.iOS-18-6) || \
           UDID=$(xcrun simctl create "EVFamilyNavigator-iPhone16" com.apple.CoreSimulator.SimDeviceType.iPhone-16)
