@@ -26,13 +26,25 @@ jobs:
       - name: Strip paid entitlements for free sideload signing
         run: |
           python3 - <<'PY'
-          import yaml
-          p = "apps/ios/project.yml"
-          d = yaml.safe_load(open(p))
           # CarPlay and Sign in with Apple need a paid Developer account.
           # A free Personal Team cannot sign them, so remove for this build only.
-          d["targets"]["EVFamilyNavigator"].pop("entitlements", None)
-          yaml.safe_dump(d, open(p, "w"), sort_keys=False)
+          # Stdlib only: the runner's python3 has no yaml module.
+          p = "apps/ios/project.yml"
+          lines = open(p).read().splitlines()
+          out, skipping = [], False
+          for line in lines:
+              stripped = line.lstrip()
+              indent = len(line) - len(stripped)
+              if stripped == "entitlements:" and indent == 4:
+                  skipping = True
+                  continue
+              if skipping:
+                  if stripped and indent <= 4:
+                      skipping = False
+                  else:
+                      continue
+              out.append(line)
+          open(p, "w").write("\n".join(out) + "\n")
           print(open(p).read())
           PY
 
