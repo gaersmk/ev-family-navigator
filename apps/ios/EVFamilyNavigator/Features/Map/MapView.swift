@@ -46,6 +46,28 @@ struct MapView: View {
                 MapUserLocationButton()
                 MapCompass()
             }
+            .overlay(alignment: .top) {
+                if container.navigationSession.isActive {
+                    HStack(spacing: 12) {
+                        Image(systemName: maneuverIcon(container.navigationSession.nextInstruction?.text ?? container.navigationSession.currentInstruction?.text ?? ""))
+                            .font(.largeTitle).foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(distanceText(container.navigationSession.distanceToNextMetres))
+                                .font(.title2.bold())
+                            Text(container.navigationSession.nextInstruction?.text
+                                 ?? container.navigationSession.currentInstruction?.text
+                                 ?? "Continue")
+                                .font(.headline).lineLimit(2)
+                        }
+                        Spacer()
+                    }
+                    .padding(14)
+                    .background(.thinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                }
+            }
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     TextField("Where to?", text: $vm.searchText)
@@ -65,12 +87,25 @@ struct MapView: View {
                         Text("To \(trip.destination.name)").font(.headline)
                         Text("Arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")% • \(trip.totalMinutes.map { String($0) } ?? "—") min total\(trip.chargingMinutes.map { $0 > 0 ? " • \($0) min charging" : "" } ?? "")")
                             .font(.subheadline).foregroundStyle(.secondary)
-                        HStack {
-                            Button("Steps") { showSteps = true }
-                            Button("Open in Apple Maps") { openInAppleMaps(trip) }
-                            Spacer()
-                            Button("End", role: .destructive) { container.activeTrip = nil }
-                        }.font(.subheadline)
+                        if container.navigationSession.isActive {
+                            Text(liveSummary).font(.subheadline).foregroundStyle(.secondary)
+                            HStack {
+                                Button("Steps") { showSteps = true }
+                                Spacer()
+                                Button("End navigation", role: .destructive) {
+                                    container.navigationSession.end()
+                                    container.activeTrip = nil
+                                }
+                            }.font(.subheadline)
+                        } else {
+                            HStack {
+                                Button("Start live navigation") { startLive(trip) }
+                                    .buttonStyle(.borderedProminent)
+                                Button("Steps") { showSteps = true }
+                                Spacer()
+                                Button("End", role: .destructive) { container.activeTrip = nil }
+                            }.font(.subheadline)
+                        }
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,6 +154,16 @@ struct MapView: View {
             container.locationService.start()
             if let trip = container.activeTrip { vm.showTrip(trip) }
             Task { _ = await container.trafficService.loadLiveIncidents() }
+            container.navigationSession.onOffRoute = { here in
+                Task { await reroute(from: here) }
+            }
+        }
+        .onChange(of: container.navigationSession.coordinate) { _, coord in
+            guard container.navigationSession.isActive, let coord else { return }
+            vm.cameraPosition = .camera(MapCamera(centerCoordinate: coord.clLocation,
+                                                 distance: 900,
+                                                 heading: container.navigationSession.heading,
+                                                 pitch: 45))
         }
         .onChange(of: container.activeTrip?.id) { _, _ in
             if let trip = container.activeTrip { vm.showTrip(trip) }
@@ -179,6 +224,42 @@ struct MapView: View {
                 .navigationTitle("Route")
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSteps = false } } }
             }
+        }
+    }
+    private var liveSummary: String {
+        let s = container.navigationSession
+        if s.hasArrived { return "Arrived" }
+        let km = s.remainingMetres / 1000
+        return String(format: "%.1f km • %d min • %.0f km/h", km, s.remainingMinutes, s.speedKph)
+    }
+    private func distanceText(_ metres: Double) -> String {
+        metres >= 1000 ? String(format: "%.1f km", metres / 1000) : "\(Int(metres / 10) * 10) m"
+    }
+    private func maneuverIcon(_ text: String) -> String {
+        let t = text.lowercased()
+        if t.contains("left") { return "arrow.turn.up.left" }
+        if t.contains("right") { return "arrow.turn.up.right" }
+        if t.contains("roundabout") { return "arrow.trianglehead.2.clockwise.rotate.90" }
+        if t.contains("u-turn") || t.contains("u turn") { return "arrow.uturn.up" }
+        if t.contains("arriv") || t.contains("destination") { return "mappin.circle.fill" }
+        return "arrow.up"
+    }
+    private func startLive(_ trip: Trip) {
+        container.locationService.requestPermission()
+        container.navigationSession.start(trip: trip)
+        if let c = container.locationService.coordinate {
+            vm.cameraPosition = .camera(MapCamera(centerCoordinate: c.clLocation, distance: 900, heading: 0, pitch: 45))
+        }
+    }
+    private func reroute(from here: GeoCoordinate) async {
+        guard let trip = container.activeTrip else { return }
+        if let newTrip = await container.tripService.plan(
+            origin: Waypoint(kind: .origin, name: "Current location", coordinate: here),
+            destination: trip.destination,
+            vehicle: container.vehicleService.defaultVehicle ?? LocalData.vehicle,
+            startSoc: Soc(80), childAges: trip.childAges, avoidTolls: trip.avoidTolls) {
+            container.activeTrip = newTrip
+            container.navigationSession.start(trip: newTrip)
         }
     }
     private func openInAppleMaps(_ trip: Trip) {
