@@ -8,9 +8,9 @@ struct RootView: View {
             SignInView(viewModel: SignInViewModel(auth: container.authService, onSignedIn: { container.session = .needsOnboarding }),
                        onGuest: { container.session = .needsOnboarding })
         case .needsOnboarding:
-            OnboardingView(onDone: { container.session = .signedIn })
+            OnboardingView(onDone: { container.session = .signedIn }).preferredColorScheme(.dark)
         case .signedIn:
-            MainTabView()
+            MainTabView().preferredColorScheme(.dark)
         }
     }
 }
