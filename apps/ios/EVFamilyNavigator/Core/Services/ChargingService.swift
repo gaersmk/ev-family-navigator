@@ -6,7 +6,7 @@ final class ChargingService: ObservableObject {
     @Published var isLoading = false
     @Published var error: String?
     @Published var filter: ChargeFilter = .all
-    enum ChargeFilter: String, CaseIterable { case all = "All", fastest = "Fastest", cheapest = "Cheapest", mostReliable = "Most reliable" }
+    enum ChargeFilter: String, CaseIterable { case all = "All", fastest = "Fastest", cheapest = "Cheap", mostReliable = "Reliable" }
     private let api: APIClientProtocol
     init(api: APIClientProtocol) { self.api = api }
     func nearby(_ coordinate: GeoCoordinate, radiusMetres: Int = 5000) async {
