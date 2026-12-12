@@ -47,6 +47,7 @@ jobs:
           echo "App: $APP"
           test -n "$APP"
           xcrun simctl install "$DEVICE_ID" "$APP"
+          xcrun simctl privacy "$DEVICE_ID" grant location sg.evfamilynavigator.app || true
           mkdir -p screenshots
           for TAB in 0 1 2 3 4; do
             xcrun simctl terminate "$DEVICE_ID" sg.evfamilynavigator.app || true
