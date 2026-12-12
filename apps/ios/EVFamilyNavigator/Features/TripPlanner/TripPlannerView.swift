@@ -30,6 +30,10 @@ struct TripPlannerView: View {
                     NavigationLink(destination: TripDetailView(trip: trip)) {
                         Text("\(trip.destination.name) • \(trip.totalMinutes.map { String($0) } ?? "—") min • arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")%")
                     }
+                    Button("Start navigation") {
+                        container.activeTrip = trip
+                        container.selectedTab = 1
+                    }.buttonStyle(.borderedProminent)
                     NavigationLink(destination: FamilyStopDiscoveryView(trip: trip)) { Text("Family stops along route") }
                     NavigationLink(destination: ChargingDiscoveryView()) { Text("Charging stops") }
                 }

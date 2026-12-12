@@ -21,7 +21,7 @@ final class TripPlannerViewModel: ObservableObject {
         // Coordinate is resolved by name in TripPlannerService (MapKit search).
         let dest = Waypoint(kind: .destination, name: destinationName, coordinate: originCoord)
         isPlanning = true; defer { isPlanning = false }
-        plannedTrip = await container.tripService.plan(origin: origin, destination: dest, vehicle: vehicle, startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls)
+        plannedTrip = await container.tripService.plan(origin: origin, destination: dest, vehicle: vehicle, startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls || UserDefaults.standard.string(forKey: "routePreference") == "avoidTolls")
         error = container.tripService.error
     }
 }
