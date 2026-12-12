@@ -1,7 +1,7 @@
 import Foundation
 @MainActor
 final class ChargingService: ObservableObject {
-    @Published var stations: [ChargingStation] = []
+    @Published var stations: [ChargingStation] = LocalData.chargers(near: LocalData.defaultCoordinate)
     @Published var isLoading = false
     @Published var error: String?
     @Published var filter: ChargeFilter = .all
@@ -10,8 +10,13 @@ final class ChargingService: ObservableObject {
     init(api: APIClientProtocol) { self.api = api }
     func nearby(_ coordinate: GeoCoordinate, radiusMetres: Int = 5000) async {
         isLoading = true; defer { isLoading = false }
-        do { stations = try await api.get("v1/charging/stations/nearby", query: ["lat": "\(coordinate.latitude)", "lng": "\(coordinate.longitude)", "radius_m": "\(radiusMetres)"]) }
-        catch { self.error = error.localizedDescription }
+        do {
+            let fetched: [ChargingStation] = try await api.get("v1/charging/stations/nearby", query: ["lat": "\(coordinate.latitude)", "lng": "\(coordinate.longitude)", "radius_m": "\(radiusMetres)"])
+            stations = fetched.isEmpty ? LocalData.chargers(near: coordinate) : fetched
+        } catch {
+            // Demo chargers, nearest first. Not live availability.
+            stations = LocalData.chargers(near: coordinate)
+        }
     }
     var filtered: [ChargingStation] {
         switch filter {
