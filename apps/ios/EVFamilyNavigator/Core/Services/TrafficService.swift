@@ -65,20 +65,26 @@ final class TrafficService: ObservableObject {
         req.timeoutInterval = 10
         struct Payload: Decodable {
             struct Item: Decodable {
-                let Type: String
-                let Latitude: Double
-                let Longitude: Double
-                let Message: String
+                let type: String
+                let latitude: Double
+                let longitude: Double
+                let message: String
+                enum CodingKeys: String, CodingKey {
+                    case type = "Type"
+                    case latitude = "Latitude"
+                    case longitude = "Longitude"
+                    case message = "Message"
+                }
             }
             let value: [Item]
         }
         guard let (data, _) = try? await URLSession.shared.data(for: req),
               let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return nil }
         let live = payload.value.map { item in
-            TrafficAlert(kind: Self.kind(forLtaType: item.Type),
-                         title: item.Type,
-                         detail: item.Message,
-                         coordinate: GeoCoordinate(latitude: item.Latitude, longitude: item.Longitude),
+            TrafficAlert(kind: Self.kind(forLtaType: item.type),
+                         title: item.type,
+                         detail: item.message,
+                         coordinate: GeoCoordinate(latitude: item.latitude, longitude: item.longitude),
                          trustScore: 90,
                          expiresAt: Date().addingTimeInterval(30 * 60))
         }

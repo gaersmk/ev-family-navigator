@@ -87,9 +87,10 @@ final class ChargingService: ObservableObject {
               let pois = try? JSONDecoder().decode([POI].self, from: data) else { return nil }
         return pois.map { poi in
             let chargers = (poi.Connections ?? []).map { c in
-                Charger(connector: Self.connector(forTitle: c.ConnectionType?.Title),
+                Charger(id: UUID(), connector: Self.connector(forTitle: c.ConnectionType?.Title),
                         maxKw: c.PowerKW ?? 0,
-                        status: (c.StatusType?.IsOperational ?? true) ? .available : .outOfService)
+                        status: (c.StatusType?.IsOperational ?? true) ? .available : .offline,
+                        pricePerKwh: nil)
             }
             return ChargingStation(source: "openChargeMap",
                                    externalId: "\(poi.ID)",
