@@ -56,6 +56,6 @@ final class TripPlannerUITests: XCTestCase {
         app.tabBars.buttons["Saved"].tap()
         XCTAssertTrue(app.staticTexts["Kuala Lumpur"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Home"].tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Plan a trip")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Nearest chargers"].waitForExistence(timeout: 10))
     }
 }
