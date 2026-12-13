@@ -31,7 +31,7 @@ final class TripPlannerService: ObservableObject {
     /// exactDestination: plan to destination.coordinate as-is instead of
     /// geocoding its name — required for a chosen carpark, whose name
     /// search could land on a different place.
-    func plan(origin: Waypoint, destination: Waypoint, vehicle: Vehicle, startSoc: Soc, childAges: [Int], avoidTolls: Bool, exactDestination: Bool = false) async -> Trip? {
+    func plan(origin: Waypoint, destination: Waypoint, vehicle: Vehicle, startSoc: Soc, childAges: [Int], avoidTolls: Bool, exactDestination: Bool = false, viaStops: [FamilyStop] = []) async -> Trip? {
         isPlanning = true; defer { isPlanning = false }
         error = nil
         struct Req: Encodable {
@@ -44,6 +44,7 @@ final class TripPlannerService: ObservableObject {
                       destinationName: destination.name, destLat: destination.coordinate.latitude, destLng: destination.coordinate.longitude,
                       vehicleId: vehicle.id, startSocPercent: startSoc.percent, minArrivalSocPercent: VehicleService.storedReserveSoc.percent,
                       childAges: childAges, avoidTolls: avoidTolls, connectorTypes: vehicle.connectorTypes.map { $0.rawValue })
+        if !viaStops.isEmpty { return await planLocally(origin: origin, destination: destination, vehicle: vehicle, startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls, exactDestination: exactDestination, viaStops: viaStops) }
         do {
             let trip: Trip = try await api.post("v1/trips/plan", body: req)
             currentTrip = trip
@@ -55,13 +56,13 @@ final class TripPlannerService: ObservableObject {
             // and the on-device battery model. Estimates, not live traffic/chargers.
             return await planLocally(origin: origin, destination: destination, vehicle: vehicle,
                                      startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls,
-                                     exactDestination: exactDestination)
+                                     exactDestination: exactDestination, viaStops: viaStops)
         }
     }
 
     private func planLocally(origin: Waypoint, destination: Waypoint, vehicle: Vehicle,
                              startSoc: Soc, childAges: [Int], avoidTolls: Bool,
-                             exactDestination: Bool = false) async -> Trip? {
+                             exactDestination: Bool = false, viaStops: [FamilyStop] = []) async -> Trip? {
         var from = origin
         if origin.name != "Current location", let c = await geocode(origin.name, near: origin.coordinate) {
             from.coordinate = c
@@ -79,11 +80,30 @@ final class TripPlannerService: ObservableObject {
         var to = destination
         to.coordinate = destCoord
 
-        let routes = await routes(from: from.coordinate, to: to.coordinate, avoidTolls: avoidTolls)
-        routeOptions = routes.map { data in
+        if viaStops.isEmpty {
+            let routes = await routes(from: from.coordinate, to: to.coordinate, avoidTolls: avoidTolls)
+            routeOptions = routes.map { data in
+                let trip = makeTrip(from: from, to: to, data: data, vehicle: vehicle,
+                                    startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls)
+                return RouteOption(trip: trip, tolls: TollData.summary(polyline: data.polyline))
+            }
+        } else {
+            // Multi-leg: origin -> stops in order -> destination.
+            let points = [from.coordinate] + viaStops.map { $0.coordinate } + [to.coordinate]
+            var km = 0.0; var mins = 0; var poly: [GeoCoordinate] = []; var instr: [RouteInstruction] = []
+            for i in 0..<(points.count - 1) {
+                guard let leg = await routes(from: points[i], to: points[i + 1], avoidTolls: avoidTolls).first else { continue }
+                km += leg.km; mins += leg.minutes; poly += leg.polyline
+                if i < viaStops.count {
+                    instr += leg.instructions + [RouteInstruction(text: "Arrive at \(viaStops[i].name) (\(viaStops[i].durationMinutes ?? 20) min stop)", distanceMetres: 0, coordinate: viaStops[i].coordinate, maneuver: .straight)]
+                } else { instr += leg.instructions }
+            }
+            let dwell = viaStops.reduce(0) { $0 + ($1.durationMinutes ?? 20) }
+            let data = RouteData(km: km, minutes: mins, polyline: poly, instructions: instr)
             let trip = makeTrip(from: from, to: to, data: data, vehicle: vehicle,
-                                startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls)
-            return RouteOption(trip: trip, tolls: TollData.summary(polyline: data.polyline))
+                                startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls,
+                                familyStops: viaStops, dwellMinutes: dwell)
+            routeOptions = [RouteOption(trip: trip, tolls: TollData.summary(polyline: poly))]
         }
         selectedOptionIndex = 0
         currentTrip = routeOptions.first?.trip
@@ -98,7 +118,8 @@ final class TripPlannerService: ObservableObject {
     }
 
     private func makeTrip(from: Waypoint, to: Waypoint, data: RouteData, vehicle: Vehicle,
-                          startSoc: Soc, childAges: [Int], avoidTolls: Bool) -> Trip {
+                          startSoc: Soc, childAges: [Int], avoidTolls: Bool,
+                          familyStops: [FamilyStop] = [], dwellMinutes: Int = 0) -> Trip {
         let distanceKm = data.km
         let drivingMinutes = data.minutes
         let polyline = data.polyline
@@ -140,13 +161,13 @@ final class TripPlannerService: ObservableObject {
         return Trip(userId: LocalData.guestUserId, vehicleId: vehicle.id,
                         name: "To \(to.name) (local estimate)",
                         origin: from, destination: to,
-                        waypoints: [from] + stops + [to],
+                        waypoints: [from] + familyStops.enumerated().map { Waypoint(kind: .familyStop, name: $0.element.name, coordinate: $0.element.coordinate, address: $0.element.address, dwellMinutes: $0.element.durationMinutes ?? 20, order: $0.offset + 1) } + stops + [to],
                         route: Route(polyline: polyline, distanceMetres: distanceKm * 1000,
                                      durationSeconds: drivingMinutes * 60,
                                      legs: [RouteLeg(from: from, to: to, distanceMetres: distanceKm * 1000,
                                                      durationSeconds: drivingMinutes * 60, instructions: instructions)]),
                         startSoc: startSoc, minArrivalSoc: minArrival, arrivalSoc: arrival,
-                        totalMinutes: drivingMinutes + chargingMinutes,
+                        totalMinutes: drivingMinutes + chargingMinutes + dwellMinutes,
                         drivingMinutes: drivingMinutes, chargingMinutes: chargingMinutes,
                         totalCost: cost, childAges: childAges, avoidTolls: avoidTolls)
     }
