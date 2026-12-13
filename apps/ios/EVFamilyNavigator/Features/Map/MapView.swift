@@ -81,14 +81,15 @@ struct MapView: View {
                     .padding(.top, 8)
                 }
             }
-            .overlay(alignment: .bottomLeading) {
+            .overlay(alignment: .topTrailing) {
                 if container.navigationSession.isActive {
                     speedometer
-                        .padding(.leading, 12)
-                        .padding(.bottom, 190)
+                        .padding(.trailing, 12)
+                        .padding(.top, 118)
                 }
             }
             VStack(spacing: 10) {
+                if !container.navigationSession.isActive {
                 HStack(spacing: 8) {
                     TextField("Where to?", text: $vm.searchText)
                         .textFieldStyle(.roundedBorder)
@@ -101,15 +102,18 @@ struct MapView: View {
                 .padding(10)
                 .background(.thinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
+                }
 
                 if let trip = container.activeTrip {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("To \(trip.destination.name)").font(.headline)
+                        if !container.navigationSession.isActive {
                         Text("Arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")% • \(trip.totalMinutes.map { String($0) } ?? "—") min total\(trip.chargingMinutes.map { $0 > 0 ? " • \($0) min charging" : "" } ?? "")")
                             .font(.subheadline).foregroundStyle(.secondary)
                         if let option = selectedOption {
                             Text("\(option.tolls.headline) • rates as of \(TollData.ratesAsOf)")
                                 .font(.footnote).foregroundStyle(.secondary)
+                        }
                         }
                         if container.tripService.routeOptions.count > 1, !container.navigationSession.isActive {
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -160,6 +164,7 @@ struct MapView: View {
                         .background(.thinMaterial)
                         .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
                 }
+                if !container.navigationSession.isActive {
                 HStack(spacing: 8) {
                     Button("Locate") { vm.centreOnUser() }
                     Button("Charger") {
@@ -183,6 +188,7 @@ struct MapView: View {
                 .padding(8)
                 .background(.thinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
+                }
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
@@ -193,13 +199,18 @@ struct MapView: View {
             vm.configure(container)
             container.locationService.requestPermission()
             container.locationService.start()
-            if let trip = container.activeTrip { vm.showTrip(trip) }
+            if container.navigationSession.isActive {
+                followCamera()
+            } else if let trip = container.activeTrip { vm.showTrip(trip) }
             Task { _ = await container.trafficService.loadLiveIncidents() }
             container.navigationSession.onOffRoute = { here in
                 Task { await reroute(from: here) }
             }
         }
-        .onReceive(container.navigationSession.objectWillChange) { _ in navTick += 1 }
+        .onReceive(container.navigationSession.objectWillChange) { _ in
+            navTick += 1
+            DispatchQueue.main.async { if container.navigationSession.isActive { followCamera() } }
+        }
         .onReceive(container.tripService.objectWillChange) { _ in navTick += 1 }
         .alert("Check the back seat", isPresented: Binding(
             get: { container.navigationSession.showChildReminder },
@@ -208,15 +219,13 @@ struct MapView: View {
         } message: {
             Text("Child reminder: check the back seat before leaving the car.")
         }
-        .onChange(of: container.navigationSession.coordinate) { _, coord in
-            guard container.navigationSession.isActive, let coord else { return }
-            vm.cameraPosition = .camera(MapCamera(centerCoordinate: coord.clLocation,
-                                                 distance: 900,
-                                                 heading: container.navigationSession.heading,
-                                                 pitch: 45))
+        .onChange(of: container.navigationSession.coordinate) { _, _ in
+            if container.navigationSession.isActive { followCamera() }
         }
         .onChange(of: container.activeTrip?.id) { _, _ in
-            if let trip = container.activeTrip { vm.showTrip(trip) }
+            if container.navigationSession.isActive {
+                followCamera()
+            } else if let trip = container.activeTrip { vm.showTrip(trip) }
         }
         .sheet(item: $selectedAlert) { alert in
             NavigationStack {
@@ -326,12 +335,27 @@ struct MapView: View {
         if t.contains("arriv") || t.contains("destination") { return "mappin.circle.fill" }
         return "arrow.up"
     }
+    /// Heading-up follow camera. Fallback chain so the map zooms to the
+    /// start even before the first GPS fix (stationary phone may not emit
+    /// location updates, which previously left the whole-route overview).
+    private func followCamera() {
+        let s = container.navigationSession
+        let coord = s.coordinate
+            ?? container.locationService.coordinate
+            ?? container.activeTrip?.origin.coordinate
+            ?? LocalData.defaultCoordinate
+        withAnimation(.easeInOut(duration: 0.6)) {
+            vm.cameraPosition = .camera(MapCamera(centerCoordinate: coord.clLocation,
+                                                 distance: 800,
+                                                 heading: s.heading,
+                                                 pitch: 45))
+        }
+    }
     private func startLive(_ trip: Trip) {
         container.locationService.requestPermission()
+        container.locationService.start()
         container.navigationSession.start(trip: trip)
-        if let c = container.locationService.coordinate {
-            vm.cameraPosition = .camera(MapCamera(centerCoordinate: c.clLocation, distance: 900, heading: 0, pitch: 45))
-        }
+        followCamera()
     }
     private func reroute(from here: GeoCoordinate) async {
         guard let trip = container.activeTrip else { return }
