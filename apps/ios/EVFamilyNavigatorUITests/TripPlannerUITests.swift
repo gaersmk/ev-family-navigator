@@ -13,6 +13,10 @@ final class TripPlannerUITests: XCTestCase {
         return app
     }
 
+    private func scrollToHittable(_ app: XCUIApplication, _ element: XCUIElement) {
+        for _ in 0..<6 where !element.isHittable { app.swipeUp() }
+    }
+
     func testPlanTripAndStartNavigation() {
         let app = launchApp()
         XCTAssertTrue(app.tabBars.buttons["Plan"].waitForExistence(timeout: 10))
@@ -21,8 +25,9 @@ final class TripPlannerUITests: XCTestCase {
         XCTAssertTrue(to.waitForExistence(timeout: 5))
         to.tap()
         to.typeText("Kuala Lumpur")
-        let plan = app.buttons["Plan trip"]
+        let plan = app.buttons["Plan trip"].firstMatch
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        scrollToHittable(app, plan)
         plan.tap()
         // Planning tries the backend first (8s timeout), then plans locally.
         let start = app.buttons["Start navigation"]
@@ -47,7 +52,10 @@ final class TripPlannerUITests: XCTestCase {
         search.tap()
         search.typeText("Jurong East")
         app.buttons.matching(NSPredicate(format: "label == %@", "Go")).firstMatch.tap()
-        XCTAssertTrue(app.buttons["Steps"].waitForExistence(timeout: 60), "Search navigation did not produce a trip")
+        let steps = app.buttons["Steps"]
+        XCTAssertTrue(steps.waitForExistence(timeout: 60), "Search navigation did not produce a trip")
+        scrollToHittable(app, steps)
+        XCTAssertTrue(steps.isHittable, "Steps not tappable")
     }
 
     func testChargeSavedAndHome() {

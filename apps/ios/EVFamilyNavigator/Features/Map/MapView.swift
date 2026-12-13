@@ -1,5 +1,6 @@
 import SwiftUI
 import MapKit
+import UIKit
 
 struct MapView: View {
     @EnvironmentObject var container: AppContainer
@@ -132,7 +133,10 @@ struct MapView: View {
                         Task { await vm.searchAndNavigate() }
                     }
                     .textFieldStyle(.roundedBorder)
-                    Button(vm.isSearching ? "…" : "Go") { Task { await vm.searchAndNavigate() } }
+                    Button(vm.isSearching ? "…" : "Go") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        Task { await vm.searchAndNavigate() }
+                    }
                         .buttonStyle(.borderedProminent)
                         .disabled(vm.isSearching)
                 }
@@ -179,14 +183,6 @@ struct MapView: View {
                                 }
                             }
                         }
-                        if !container.navigationSession.isActive {
-                            Divider()
-                            DestinationParkingCard(baseTrip: trip, compact: true,
-                                                   replanFromCurrentLocation: true) { newTrip in
-                                container.activeTrip = newTrip
-                                vm.showTrip(newTrip)
-                            }
-                        }
                         if container.navigationSession.isActive {
                             Text(liveSummary).font(.subheadline).foregroundStyle(.secondary)
                             HStack {
@@ -207,6 +203,14 @@ struct MapView: View {
                                 Spacer()
                                 Button("End", role: .destructive) { container.activeTrip = nil }
                             }.font(.subheadline)
+                        }
+                        if !container.navigationSession.isActive {
+                            Divider()
+                            DestinationParkingCard(baseTrip: trip, compact: true,
+                                                   replanFromCurrentLocation: true) { newTrip in
+                                container.activeTrip = newTrip
+                                vm.showTrip(newTrip)
+                            }
                         }
                     }
                     .padding(12)

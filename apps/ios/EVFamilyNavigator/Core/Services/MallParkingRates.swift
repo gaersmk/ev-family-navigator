@@ -131,13 +131,17 @@ public enum MallParkingRates {
     /// facility name wins, so "City Square Mall" (SG) beats shorter hits.
     public static func match(facilityName: String) -> MallParkingRate? {
         let target = normalize(facilityName)
-        guard target.count >= 4 else { return nil }
+        guard !target.isEmpty else { return nil }
         var best: (Int, MallParkingRate)?
         for rate in all {
             for candidate in [rate.name] + rate.aliases where !candidate.isEmpty {
                 let key = normalize(candidate)
-                guard key.count >= 4 else { continue }
-                if target == key || target.contains(key) || key.contains(target) {
+                guard !key.isEmpty else { continue }
+                // Short names (Jem, IMM, NEX) match exactly only, to
+                // avoid false substring hits; longer names may contain.
+                let hit = target == key || (key.count >= 4 && target.count >= 4
+                    && (target.contains(key) || key.contains(target)))
+                if hit {
                     if best == nil || key.count > best!.0 { best = (key.count, rate) }
                 }
             }

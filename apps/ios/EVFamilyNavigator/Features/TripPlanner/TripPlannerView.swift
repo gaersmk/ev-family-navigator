@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct TripPlannerView: View {
     @EnvironmentObject var container: AppContainer
@@ -11,6 +12,11 @@ struct TripPlannerView: View {
                 PlaceAutocompleteField(placeholder: "From (blank = current location)", text: $vm.originName) { _ in }
                 PlaceAutocompleteField(placeholder: "To", text: $vm.destinationName) { _ in }
                 Toggle("Avoid tolls", isOn: $vm.avoidTolls)
+                Button(vm.isPlanning ? "Planning…" : "Plan trip") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    Task { await vm.plan() }
+                }
+                .disabled(vm.isPlanning).buttonStyle(.borderedProminent)
             }
             Section("Vehicle & battery") {
                 Text(container.vehicleService.defaultVehicle.map { "\($0.make) \($0.model) • \($0.batteryKwh, specifier: "%.2f") kWh" } ?? "No vehicle — add one in Profile")
@@ -31,8 +37,6 @@ struct TripPlannerView: View {
                 }
             }
             if let e = vm.error { ErrorBanner(message: e) }
-            Button(vm.isPlanning ? "Planning…" : "Plan trip") { Task { await vm.plan() } }
-                .disabled(vm.isPlanning).buttonStyle(.borderedProminent)
             if let trip = vm.plannedTrip {
                 Button("Start navigation") {
                     container.activeTrip = trip
@@ -128,6 +132,7 @@ struct TripPlannerView: View {
                 }
             }
         }.navigationTitle("Plan a trip")
+        .scrollDismissesKeyboard(.interactively)
         .onAppear { vm.configure(container); if let t = vm.plannedTrip { container.familyService.loadAdded(for: t) } }
     }
     private func shareText(_ trip: Trip) -> String {
