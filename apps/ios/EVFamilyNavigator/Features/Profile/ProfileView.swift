@@ -3,6 +3,7 @@ struct ProfileView: View {
     @EnvironmentObject var container: AppContainer
     @State private var displayName = ""
     @State private var showAddVehicle = false
+    @State private var showEditVehicle = false
     var body: some View {
         Form {
             Section("Profile") {
@@ -11,7 +12,9 @@ struct ProfileView: View {
             }
             Section("Vehicles") {
                 ForEach(container.vehicleService.vehicles) { v in
-                    HStack { Text("\(v.make) \(v.model)"); Spacer(); Text("\(v.batteryKwh, specifier: "%.0f") kWh • \(v.connectorTypes.map { $0.displayName }.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary) }
+                    Button { showEditVehicle = true } label: {
+                        HStack { Text("\(v.make) \(v.model)"); Spacer(); Text("\(v.batteryKwh, specifier: "%.0f") kWh • \(v.connectorTypes.map { $0.displayName }.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary); Image(systemName: "pencil").font(.caption) }
+                    }
                 }
                 Button("Add vehicle") { showAddVehicle = true }
             }
@@ -22,6 +25,13 @@ struct ProfileView: View {
         .navigationTitle("Profile")
         .task { await container.vehicleService.load() }
         .sheet(isPresented: $showAddVehicle) { AddVehicleSheet() }
+        .sheet(isPresented: $showEditVehicle) {
+            NavigationStack {
+                Form { Section("My car") { VehicleEditorFields { showEditVehicle = false } } }
+                    .navigationTitle("Edit my car")
+                    .toolbar { Button("Done") { showEditVehicle = false } }
+            }
+        }
     }
 }
 struct AddVehicleSheet: View {
