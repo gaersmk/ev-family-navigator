@@ -126,11 +126,17 @@ struct MapView: View {
             }
             VStack(spacing: 10) {
                 if !container.navigationSession.isActive {
-                HStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
                     PlaceAutocompleteField(placeholder: "Where to?", text: $vm.searchText,
                                            submitLabel: .go,
-                                           onSubmit: { Task { await vm.searchAndNavigate() } }) { _ in
-                        Task { await vm.searchAndNavigate() }
+                                           onSubmit: { Task { await vm.searchAndNavigate() } }) { suggestion in
+                        Task {
+                            if let c = suggestion.coordinate {
+                                await vm.searchAndNavigate(exactDestination: Waypoint(kind: .destination, name: suggestion.title, coordinate: c))
+                            } else {
+                                await vm.searchAndNavigate()
+                            }
+                        }
                     }
                     .textFieldStyle(.roundedBorder)
                     Button(vm.isSearching ? "…" : "Go") {
@@ -139,6 +145,7 @@ struct MapView: View {
                     }
                         .buttonStyle(.borderedProminent)
                         .disabled(vm.isSearching)
+                        .accessibilityIdentifier("whereToGo")
                 }
                 .padding(10)
                 .background(.thinMaterial)

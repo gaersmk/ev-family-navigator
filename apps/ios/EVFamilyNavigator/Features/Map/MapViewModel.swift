@@ -34,7 +34,7 @@ final class MapViewModel: ObservableObject {
         cameraPosition = .region(MKCoordinateRegion(center: centre, span: span))
     }
 
-    func searchAndNavigate() async {
+    func searchAndNavigate(exactDestination: Waypoint? = nil) async {
         guard let container else { return }
         let query = searchText.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return }
@@ -46,9 +46,9 @@ final class MapViewModel: ObservableObject {
         message = nil
         let originCoord = container.locationService.coordinate ?? LocalData.defaultCoordinate
         let origin = Waypoint(kind: .origin, name: "Current location", coordinate: originCoord)
-        let dest = Waypoint(kind: .destination, name: query, coordinate: originCoord)
+        let dest = exactDestination ?? Waypoint(kind: .destination, name: query, coordinate: originCoord)
         if let trip = await container.tripService.plan(origin: origin, destination: dest, vehicle: vehicle,
-                                                        startSoc: VehicleService.storedCurrentSoc, childAges: [], avoidTolls: UserDefaults.standard.string(forKey: "routePreference") == "avoidTolls" || UserDefaults.standard.bool(forKey: "avoidTolls")) {
+                                                        startSoc: VehicleService.storedCurrentSoc, childAges: [], avoidTolls: UserDefaults.standard.string(forKey: "routePreference") == "avoidTolls" || UserDefaults.standard.bool(forKey: "avoidTolls"), exactDestination: exactDestination != nil) {
             container.activeTrip = trip
             container.placeHistory.record(name: trip.destination.name, coordinate: trip.destination.coordinate)
             Task { await container.destinationParking.loadIfNeeded(for: trip) }
