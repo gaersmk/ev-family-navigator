@@ -48,8 +48,10 @@ final class MapViewModel: ObservableObject {
         let origin = Waypoint(kind: .origin, name: "Current location", coordinate: originCoord)
         let dest = Waypoint(kind: .destination, name: query, coordinate: originCoord)
         if let trip = await container.tripService.plan(origin: origin, destination: dest, vehicle: vehicle,
-                                                        startSoc: Soc(80), childAges: [], avoidTolls: UserDefaults.standard.string(forKey: "routePreference") == "avoidTolls" || UserDefaults.standard.bool(forKey: "avoidTolls")) {
+                                                        startSoc: VehicleService.storedCurrentSoc, childAges: [], avoidTolls: UserDefaults.standard.string(forKey: "routePreference") == "avoidTolls" || UserDefaults.standard.bool(forKey: "avoidTolls")) {
             container.activeTrip = trip
+            container.placeHistory.record(name: trip.destination.name, coordinate: trip.destination.coordinate)
+            Task { await container.destinationParking.loadIfNeeded(for: trip) }
             showTrip(trip)
         } else {
             message = container.tripService.error ?? "Could not plan that route."
