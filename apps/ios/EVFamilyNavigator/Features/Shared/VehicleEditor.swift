@@ -7,7 +7,7 @@ struct VehicleEditorFields: View {
     var onDone: () -> Void
     @State private var make = ""
     @State private var model = ""
-    @State private var batteryKwh = 70.0
+    @State private var batteryKwh = 58.35
     @State private var efficiency = 160.0
     @State private var maxChargeKw = 200.0
     @State private var currentSoc = 82.0
@@ -28,7 +28,7 @@ struct VehicleEditorFields: View {
         Group {
             TextField("Make", text: $make)
             TextField("Model", text: $model)
-            Stepper("Battery: \(batteryKwh, specifier: "%.0f") kWh", value: $batteryKwh, in: 20...150, step: 1)
+            Stepper("Battery: \(batteryKwh, specifier: "%.2f") kWh", value: $batteryKwh, in: 20...150, step: 0.01)
             Stepper("Consumption: \(efficiency, specifier: "%.0f") Wh/km", value: $efficiency, in: 80...350, step: 1)
             Stepper("Max charge: \(maxChargeKw, specifier: "%.0f") kW", value: $maxChargeKw, in: 20...400, step: 5)
             ForEach(ConnectorType.allCases, id: \.self) { type in
@@ -49,7 +49,7 @@ struct VehicleEditorFields: View {
                 Button("Cancel", role: .cancel) { onDone() }
             }
             Button("Reset to defaults", role: .destructive) { showResetConfirm = true }
-                .confirmationDialog("Reset car to Dongfeng 007 defaults?", isPresented: $showResetConfirm) {
+                .confirmationDialog("Reset car to Dongfeng 007 Standard Range defaults (58.35 kWh)?", isPresented: $showResetConfirm) {
                     Button("Reset to defaults", role: .destructive) {
                         container.vehicleService.resetToDefaults()
                         loaded = false
