@@ -33,6 +33,7 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
     private var lastRerouteAt: Date = .distantPast
     private var offRouteCount = 0
     private var lastOverSpeedAt: Date = .distantPast
+    private var sustainedFastFixes = 0
 
     public init(etaService: ETAService, rerouteService: TrafficRerouteService) {
         super.init()
@@ -50,6 +51,7 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
         currentStepIndex = 0
         warnedStepIndex = -1
         offRouteCount = 0
+        sustainedFastFixes = 0
         polyline = trip.route?.polyline ?? []
         instructions = trip.route?.legs.flatMap { $0.instructions } ?? []
         cumulative = [0]
@@ -59,7 +61,7 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
         var acc = 0.0
         stepBoundaries = instructions.map { acc += $0.distanceMetres; return acc }
         remainingMetres = trip.route?.distanceMetres ?? cumulative.last ?? 0
-        remainingMinutes = trip.drivingMinutes ?? 0
+        remainingMinutes = trip.totalMinutes ?? trip.drivingMinutes ?? 0
         updateInstruction(travelled: 0)
         manager.requestWhenInUseAuthorization()
         manager.startUpdatingLocation()
@@ -157,8 +159,23 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
         let travelled = cumulative[bestIndex]
         let total = cumulative.last ?? 0
         remainingMetres = max(0, total - travelled)
-        let avgKph = max(speedKph, 30)
-        remainingMinutes = Int((remainingMetres / 1000 / avgKph * 60).rounded())
+        // Remaining time: planned duration scaled by distance fraction.
+        // Speed-based estimate only when actually moving >30 km/h for
+        // several fixes — at standstill max(speed,30) gave 353 km/30 = 706 min.
+        sustainedFastFixes = speedKph > 30 ? sustainedFastFixes + 1 : 0
+        let plannedTotal = Double(trip.totalMinutes ?? trip.drivingMinutes ?? 0)
+        let fraction = total > 0 ? remainingMetres / total : 0
+        if sustainedFastFixes >= 3, speedKph > 30 {
+            let speedBased = remainingMetres / 1000 / speedKph * 60
+            let planned = plannedTotal * fraction
+            // Blend, bounded near plan so a fast stretch can't promise
+            // an unrealistic arrival (traffic/charging still ahead).
+            remainingMinutes = Int(max(planned * 0.7, min(speedBased, planned * 1.5)).rounded())
+        } else if plannedTotal > 0 {
+            remainingMinutes = Int((plannedTotal * fraction).rounded())
+        } else {
+            remainingMinutes = Int((remainingMetres / 1000 / 80 * 60).rounded())
+        }
         updateInstruction(travelled: travelled)
         // Off-route: >70 m from route for 3 consecutive fixes, reroute at most every 30 s
         if bestDistance > 70 {

@@ -114,7 +114,32 @@ public enum TollData {
         Plaza(name: "Sungai Besi", coordinate: GeoCoordinate(latitude: 3.060, longitude: 101.710), segmentMYR: 0),
     ]
 
-    /// Match polyline points within ~150 m of a gantry/plaza (once each).
+    /// Shortest distance (metres) from a point to any polyline segment.
+    /// Vertex-only matching missed PLUS plazas: highway polyline vertices
+    /// can be kilometres apart and bundled plaza coordinates are
+    /// approximate, so Jurong->KL matched only Skudai (RM1.80 of RM33.21).
+    static func distanceToPolyline(_ point: GeoCoordinate, _ polyline: [GeoCoordinate]) -> Double {
+        // Local equirectangular projection around the point (metres).
+        let latRad = point.latitude * .pi / 180
+        func xy(_ c: GeoCoordinate) -> (x: Double, y: Double) {
+            ((c.longitude - point.longitude) * 111_320 * cos(latRad),
+             (c.latitude - point.latitude) * 110_540)
+        }
+        var best = Double.greatestFiniteMagnitude
+        for i in 1..<polyline.count {
+            let a = xy(polyline[i - 1]), b = xy(polyline[i])
+            let dx = b.x - a.x, dy = b.y - a.y
+            let lenSq = dx * dx + dy * dy
+            let t = lenSq == 0 ? 0 : max(0, min(1, -(a.x * dx + a.y * dy) / lenSq))
+            let px = a.x + t * dx, py = a.y + t * dy
+            best = min(best, (px * px + py * py).squareRoot())
+        }
+        return best
+    }
+
+    /// Match gantries within 200 m of the route line, plazas within 2 km
+    /// (plazas are >10 km apart, so 2 km cannot double-match; coordinates
+    /// are approximate). Each charged once.
     /// ERP cost uses the band active at `departure` (weekdays only; public
     /// holidays not modelled). Gantries passed outside their windows are
     /// listed at S$0 with the window, so timings are visible either way.
@@ -127,7 +152,7 @@ public enum TollData {
         let weekday = sgCal.component(.weekday, from: departure)  // 1 Sun … 7 Sat
         let minute = sgCal.component(.hour, from: departure) * 60 + sgCal.component(.minute, from: departure)
         let isWeekday = (2...6).contains(weekday)
-        for gantry in gantries where polyline.contains(where: { $0.distance(to: gantry.coordinate) <= 150 }) {
+        for gantry in gantries where distanceToPolyline(gantry.coordinate, polyline) <= 200 {
             let window = gantry.bands.first.map { "\($0.label)" } ?? ""
             let last = gantry.bands.last.map { "\($0.label)" } ?? ""
             let span = gantry.bands.count > 1 ? "\(window) … \(last)" : window
@@ -140,7 +165,7 @@ public enum TollData {
             }
         }
         for plaza in plazas where plaza.segmentMYR > 0
-            && polyline.contains(where: { $0.distance(to: plaza.coordinate) <= 300 }) {
+            && distanceToPolyline(plaza.coordinate, polyline) <= 2000 {
             charges.append(Charge(name: "PLUS \(plaza.name)", amount: plaza.segmentMYR, currency: "MYR",
                                   detail: "Segment estimate, Class 1 car"))
         }
