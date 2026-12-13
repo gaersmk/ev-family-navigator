@@ -1,7 +1,8 @@
 import Foundation
 
 public enum FamilyStopKind: String, Codable, CaseIterable, Sendable {
-    case playground, restArea, nursingRoom, babyChanging, familyRestaurant, scenicViewpoint, attraction, petrolStation
+    case playground, restArea, nursingRoom, babyChanging, familyRestaurant, scenicViewpoint, attraction, petrolStation, halalFood, prayerRoom, chargingFood, other
+    public var displayName: String { switch self { case .halalFood: return "Halal food"; case .restArea: return "Rest area"; case .playground: return "Playground"; case .babyChanging, .nursingRoom: return "Toilet / baby change"; case .prayerRoom: return "Prayer room"; case .chargingFood: return "Charging + food"; case .familyRestaurant: return "Halal food"; case .petrolStation: return "Rest area"; default: return "Other" } }
 }
 public struct FamilyStop: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
@@ -19,11 +20,13 @@ public struct FamilyStop: Codable, Identifiable, Equatable, Sendable {
     public var averageRating: Double?
     public var distanceFromRouteMetres: Double?
     public var detourMinutes: Int?
-    public init(id: UUID = UUID(), kind: FamilyStopKind, name: String, coordinate: GeoCoordinate, address: String? = nil, suitableAgeMin: Int? = nil, suitableAgeMax: Int? = nil, score: Double = 0, hasNursingRoom: Bool = false, hasBabyChanging: Bool = false, hasPlayground: Bool = false, isHalal: Bool? = nil, averageRating: Double? = nil, distanceFromRouteMetres: Double? = nil, detourMinutes: Int? = nil) {
+    public var note: String?
+    public var durationMinutes: Int?
+    public init(id: UUID = UUID(), kind: FamilyStopKind, name: String, coordinate: GeoCoordinate, address: String? = nil, suitableAgeMin: Int? = nil, suitableAgeMax: Int? = nil, score: Double = 0, hasNursingRoom: Bool = false, hasBabyChanging: Bool = false, hasPlayground: Bool = false, isHalal: Bool? = nil, averageRating: Double? = nil, distanceFromRouteMetres: Double? = nil, detourMinutes: Int? = nil, note: String? = nil, durationMinutes: Int? = nil) {
         self.id = id; self.kind = kind; self.name = name; self.coordinate = coordinate; self.address = address
         self.suitableAgeMin = suitableAgeMin; self.suitableAgeMax = suitableAgeMax; self.score = score; self.hasNursingRoom = hasNursingRoom
         self.hasBabyChanging = hasBabyChanging; self.hasPlayground = hasPlayground; self.isHalal = isHalal
-        self.averageRating = averageRating; self.distanceFromRouteMetres = distanceFromRouteMetres; self.detourMinutes = detourMinutes
+        self.averageRating = averageRating; self.distanceFromRouteMetres = distanceFromRouteMetres; self.detourMinutes = detourMinutes; self.note = note; self.durationMinutes = durationMinutes
     }
 }
 public struct FamilyComfortScore: Codable, Equatable, Sendable {
