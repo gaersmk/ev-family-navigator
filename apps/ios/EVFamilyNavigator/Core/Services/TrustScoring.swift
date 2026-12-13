@@ -16,7 +16,7 @@ public struct TrustScoring {
 public struct ReportLifecycle {
     public static func expiresAt(for kind: TrafficAlertKind, from: Date = Date()) -> Date {
         let minutes: Int
-        switch kind { case .accident: minutes = 60; case .congestion: minutes = 30; case .hazard: minutes = 45; case .police, .speedCamera: minutes = 30; case .construction, .roadblock, .closure: minutes = 240; case .flood: minutes = 120 }
+        switch kind { case .accident: minutes = 60; case .congestion: minutes = 30; case .hazard: minutes = 45; case .police, .speedCamera: minutes = 30; case .construction, .roadblock, .closure: minutes = 240; case .flood: minutes = 120; case .breakdown: minutes = 90 }
         return from.addingTimeInterval(TimeInterval(minutes * 60))
     }
     public static func shouldExpire(_ alert: TrafficAlert) -> Bool { Date() > alert.expiresAt || alert.trustScore < 20 }
