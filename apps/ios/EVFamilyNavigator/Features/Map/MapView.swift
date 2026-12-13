@@ -6,14 +6,27 @@ struct MapView: View {
     @StateObject private var vm: MapViewModel
     @State private var showReport = false
     @State private var showSteps = false
+    @State private var showParkingSheet = false
     @State private var selectedAlert: TrafficAlert?
     @State private var navTick = 0
+    @State private var cameraHeading: Double = 0
     init() { _vm = StateObject(wrappedValue: MapViewModel()) }
     var body: some View {
         let _ = navTick
         ZStack(alignment: .bottom) {
             Map(position: $vm.cameraPosition) {
-                UserAnnotation()
+                if container.navigationSession.isActive,
+                   let puck = container.navigationSession.coordinate ?? container.locationService.coordinate {
+                    // Directional puck during live navigation. Rotation is
+                    // relative to camera heading (map is heading-up, so the
+                    // arrow normally points up; correct if user rotates map).
+                    Annotation("", coordinate: puck.clLocation, anchor: .center) {
+                        HeadingPuck(rotationDegrees: container.navigationSession.heading - cameraHeading)
+                            .allowsHitTesting(false)
+                    }
+                } else {
+                    UserAnnotation()
+                }
                 ForEach(container.chargingService.stations) { s in
                     Annotation(s.name, coordinate: s.coordinate.clLocation) {
                         Image(systemName: "bolt.circle.fill").foregroundStyle(.teal).font(.title3)
@@ -23,16 +36,35 @@ struct MapView: View {
                     Annotation(alert.title, coordinate: alert.coordinate.clLocation) {
                         Button { selectedAlert = alert } label: {
                             Image(systemName: alert.kind.systemImage)
-                                .foregroundStyle(.white)
-                                .padding(6)
-                                .background(Color.orange)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(alert.kind.pinForeground)
+                                .frame(width: 34, height: 34)
+                                .background(alert.kind.tintColor)
                                 .clipShape(Circle())
+                                .overlay(Circle().stroke(.white, lineWidth: 2))
+                                .shadow(radius: 2)
                         }
                     }
                 }
                 if let trip = container.activeTrip {
                     Annotation(trip.destination.name, coordinate: trip.destination.coordinate.clLocation) {
-                        Image(systemName: "mappin.circle.fill").foregroundStyle(.red).font(.title2)
+                        Image(systemName: trip.destination.kind == .parking
+                              ? "parkingsign.circle.fill" : "mappin.circle.fill")
+                            .foregroundStyle(trip.destination.kind == .parking ? .green : .red)
+                            .font(.title2)
+                    }
+                    if container.destinationParking.appliedFacility != nil,
+                       let original = container.destinationParking.originalDestination {
+                        Annotation(original.name, coordinate: original.coordinate.clLocation) {
+                            Image(systemName: "flag.circle.fill").foregroundStyle(.red).font(.title3)
+                        }
+                    }
+                    ForEach(container.destinationParking.options.prefix(10)) { facility in
+                        Annotation(facility.name, coordinate: facility.coordinate.clLocation) {
+                            Image(systemName: "parkingsign.circle.fill")
+                                .foregroundStyle(container.destinationParking.selectedId == facility.id ? .green : .blue)
+                                .font(.title3)
+                        }
                     }
                     ForEach(trip.waypoints.filter { $0.kind == .chargingStop }) { w in
                         Annotation("Charging stop", coordinate: w.coordinate.clLocation) {
@@ -47,6 +79,9 @@ struct MapView: View {
             .mapControls {
                 MapUserLocationButton()
                 MapCompass()
+            }
+            .onMapCameraChange(frequency: .continuous) { context in
+                cameraHeading = context.camera.heading
             }
             .overlay(alignment: .top) {
                 if container.navigationSession.isActive {
@@ -91,10 +126,12 @@ struct MapView: View {
             VStack(spacing: 10) {
                 if !container.navigationSession.isActive {
                 HStack(spacing: 8) {
-                    TextField("Where to?", text: $vm.searchText)
-                        .textFieldStyle(.roundedBorder)
-                        .submitLabel(.go)
-                        .onSubmit { Task { await vm.searchAndNavigate() } }
+                    PlaceAutocompleteField(placeholder: "Where to?", text: $vm.searchText,
+                                           submitLabel: .go,
+                                           onSubmit: { Task { await vm.searchAndNavigate() } }) { _ in
+                        Task { await vm.searchAndNavigate() }
+                    }
+                    .textFieldStyle(.roundedBorder)
                     Button(vm.isSearching ? "…" : "Go") { Task { await vm.searchAndNavigate() } }
                         .buttonStyle(.borderedProminent)
                         .disabled(vm.isSearching)
@@ -107,13 +144,24 @@ struct MapView: View {
                 if let trip = container.activeTrip {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("To \(trip.destination.name)").font(.headline)
-                        if !container.navigationSession.isActive {
-                        Text("Arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")% • \(trip.totalMinutes.map { String($0) } ?? "—") min total\(trip.chargingMinutes.map { $0 > 0 ? " • \($0) min charging" : "" } ?? "")")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        if let option = selectedOption {
-                            Text("\(option.tolls.headline) • rates as of \(TollData.ratesAsOf)")
-                                .font(.footnote).foregroundStyle(.secondary)
+                        if container.destinationParking.appliedFacility != nil,
+                           let original = container.destinationParking.originalDestination,
+                           let applied = container.destinationParking.appliedFacility,
+                           let walk = container.destinationParking.walkText(from: applied) {
+                            Label("Parking for \(original.name) • \(walk)", systemImage: "figure.walk")
+                                .font(.subheadline).foregroundStyle(.secondary)
                         }
+                        if !container.navigationSession.isActive {
+                        Text("Arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")% • \(DisplayFormat.duration(minutes: trip.totalMinutes)) total\(trip.chargingMinutes.map { $0 > 0 ? " • \(DisplayFormat.duration(minutes: $0)) charging" : "" } ?? "")")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        if let option = selectedOption {
+                            HStack(spacing: 6) {
+                                Text(option.tolls.headline)
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                InfoButton(title: "ERP / toll rates",
+                                           message: "Rates as of \(TollData.ratesAsOf). ERP weekdays only, charged in active periods shown in Plan. PLUS tolls are Class 1 segment estimates; exact charge depends on entry/exit plazas.")
+                            }
                         }
                         if container.tripService.routeOptions.count > 1, !container.navigationSession.isActive {
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -131,10 +179,19 @@ struct MapView: View {
                                 }
                             }
                         }
+                        if !container.navigationSession.isActive {
+                            Divider()
+                            DestinationParkingCard(baseTrip: trip, compact: true,
+                                                   replanFromCurrentLocation: true) { newTrip in
+                                container.activeTrip = newTrip
+                                vm.showTrip(newTrip)
+                            }
+                        }
                         if container.navigationSession.isActive {
                             Text(liveSummary).font(.subheadline).foregroundStyle(.secondary)
                             HStack {
                                 Button("Steps") { showSteps = true }
+                                Button("Parking") { showParkingSheet = true }
                                 Spacer()
                                 Button("End navigation", role: .destructive) {
                                     container.navigationSession.end()
@@ -202,6 +259,9 @@ struct MapView: View {
             if container.navigationSession.isActive {
                 followCamera()
             } else if let trip = container.activeTrip { vm.showTrip(trip) }
+            if let trip = container.activeTrip {
+                Task { await container.destinationParking.loadIfNeeded(for: trip) }
+            }
             Task { _ = await container.trafficService.loadLiveIncidents() }
             container.navigationSession.onOffRoute = { here in
                 Task { await reroute(from: here) }
@@ -226,11 +286,14 @@ struct MapView: View {
             if container.navigationSession.isActive {
                 followCamera()
             } else if let trip = container.activeTrip { vm.showTrip(trip) }
+            if let trip = container.activeTrip {
+                Task { await container.destinationParking.loadIfNeeded(for: trip) }
+            }
         }
         .sheet(item: $selectedAlert) { alert in
             NavigationStack {
                 List {
-                    Label(alert.title, systemImage: alert.kind.systemImage).font(.headline)
+                    Label(alert.title, systemImage: alert.kind.systemImage).font(.headline).foregroundStyle(alert.kind.tintColor)
                     if let d = alert.detail, !d.isEmpty { Text(d) }
                     Text("Reported \(alert.createdAt.formatted(date: .omitted, time: .shortened)) • \(alert.confirmations) confirmations")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -248,6 +311,28 @@ struct MapView: View {
             }
             .presentationDetents([.medium])
         }
+        .sheet(isPresented: $showParkingSheet) {
+            NavigationStack {
+                List {
+                    if let trip = container.activeTrip {
+                        DestinationParkingCard(baseTrip: trip, compact: false,
+                                               replanFromCurrentLocation: true,
+                                               onTripChanged: { newTrip in
+                                                   container.activeTrip = newTrip
+                                                   if container.navigationSession.isActive {
+                                                       container.navigationSession.start(trip: newTrip)
+                                                       followCamera()
+                                                   } else {
+                                                       vm.showTrip(newTrip)
+                                                   }
+                                               },
+                                               onApplied: { showParkingSheet = false })
+                    }
+                }
+                .navigationTitle("Parking at destination")
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showParkingSheet = false } } }
+            }
+        }
         .sheet(isPresented: $showReport) {
             ReportSheet { kind in Task { await vm.report(kind: kind) } }
         }
@@ -257,7 +342,7 @@ struct MapView: View {
                     if let trip = container.activeTrip {
                         Section("Trip") {
                             Text("To \(trip.destination.name)")
-                            Text("Arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")% • \(trip.totalMinutes.map { String($0) } ?? "—") min")
+                            Text("Arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")% • \(DisplayFormat.duration(minutes: trip.totalMinutes))")
                             ForEach(trip.waypoints.filter { $0.kind == .chargingStop }) { w in
                                 Label(w.name, systemImage: "bolt.fill")
                             }
@@ -295,6 +380,10 @@ struct MapView: View {
         let mins = s.isActive ? s.remainingMinutes : (trip.totalMinutes ?? 0)
         let eta = Date().addingTimeInterval(Double(mins) * 60)
         let soc = trip.arrivalSoc.map { " Arrival battery about \(Int($0.percent))%." } ?? ""
+        if container.destinationParking.appliedFacility != nil,
+           let original = container.destinationParking.originalDestination {
+            return "Heading to \(original.name), parking at \(trip.destination.name). ETA \(eta.formatted(date: .omitted, time: .shortened)) (\(mins) min, estimate).\(soc)"
+        }
         return "Heading to \(trip.destination.name). ETA \(eta.formatted(date: .omitted, time: .shortened)) (\(mins) min, estimate).\(soc)"
     }
     private var speedometer: some View {
@@ -354,6 +443,12 @@ struct MapView: View {
     private func startLive(_ trip: Trip) {
         container.locationService.requestPermission()
         container.locationService.start()
+        if let original = container.destinationParking.originalDestination,
+           container.destinationParking.appliedFacility != nil {
+            container.placeHistory.record(name: original.name, coordinate: original.coordinate)
+        } else {
+            container.placeHistory.record(name: trip.destination.name, coordinate: trip.destination.coordinate)
+        }
         container.navigationSession.start(trip: trip)
         followCamera()
     }
@@ -363,7 +458,8 @@ struct MapView: View {
             origin: Waypoint(kind: .origin, name: "Current location", coordinate: here),
             destination: trip.destination,
             vehicle: container.vehicleService.defaultVehicle ?? LocalData.vehicle,
-            startSoc: Soc(80), childAges: trip.childAges, avoidTolls: trip.avoidTolls) {
+            startSoc: VehicleService.storedCurrentSoc, childAges: trip.childAges, avoidTolls: trip.avoidTolls,
+            exactDestination: true) {
             container.activeTrip = newTrip
             container.navigationSession.start(trip: newTrip)
         }
@@ -374,13 +470,31 @@ struct MapView: View {
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
     }
 }
+/// Waze-style directional arrow puck: white-ringed blue circle with a
+/// north arrow rotated to the driver's heading relative to the map.
+struct HeadingPuck: View {
+    let rotationDegrees: Double
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.blue)
+                .overlay(Circle().stroke(Color.white, lineWidth: 3))
+                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+            Image(systemName: "location.north.fill")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.white)
+                .rotationEffect(.degrees(rotationDegrees))
+        }
+        .frame(width: 38, height: 38)
+        .accessibilityHidden(true)
+    }
+}
 struct ReportSheet: View {
     let onReport: (TrafficAlertKind) -> Void
     @Environment(\.dismiss) var dismiss
     var body: some View {
         NavigationStack {
             List(TrafficAlertKind.allCases, id: \.self) { kind in
-                Button { onReport(kind); dismiss() } label: { Label(kind.displayTitle, systemImage: kind.systemImage) }
+                Button { onReport(kind); dismiss() } label: { Label(kind.displayTitle, systemImage: kind.systemImage).foregroundStyle(kind.tintColor) }
             }
             .navigationTitle("Report")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
