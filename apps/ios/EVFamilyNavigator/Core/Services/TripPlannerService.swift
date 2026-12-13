@@ -28,7 +28,10 @@ final class TripPlannerService: ObservableObject {
         selectedOptionIndex = index
         currentTrip = routeOptions[index].trip
     }
-    func plan(origin: Waypoint, destination: Waypoint, vehicle: Vehicle, startSoc: Soc, childAges: [Int], avoidTolls: Bool) async -> Trip? {
+    /// exactDestination: plan to destination.coordinate as-is instead of
+    /// geocoding its name — required for a chosen carpark, whose name
+    /// search could land on a different place.
+    func plan(origin: Waypoint, destination: Waypoint, vehicle: Vehicle, startSoc: Soc, childAges: [Int], avoidTolls: Bool, exactDestination: Bool = false) async -> Trip? {
         isPlanning = true; defer { isPlanning = false }
         error = nil
         struct Req: Encodable {
@@ -39,7 +42,7 @@ final class TripPlannerService: ObservableObject {
         }
         let req = Req(originName: origin.name, originLat: origin.coordinate.latitude, originLng: origin.coordinate.longitude,
                       destinationName: destination.name, destLat: destination.coordinate.latitude, destLng: destination.coordinate.longitude,
-                      vehicleId: vehicle.id, startSocPercent: startSoc.percent, minArrivalSocPercent: 20,
+                      vehicleId: vehicle.id, startSocPercent: startSoc.percent, minArrivalSocPercent: VehicleService.storedReserveSoc.percent,
                       childAges: childAges, avoidTolls: avoidTolls, connectorTypes: vehicle.connectorTypes.map { $0.rawValue })
         do {
             let trip: Trip = try await api.post("v1/trips/plan", body: req)
@@ -51,17 +54,24 @@ final class TripPlannerService: ObservableObject {
             // Backend not deployed yet: plan locally with MapKit search/routing
             // and the on-device battery model. Estimates, not live traffic/chargers.
             return await planLocally(origin: origin, destination: destination, vehicle: vehicle,
-                                     startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls)
+                                     startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls,
+                                     exactDestination: exactDestination)
         }
     }
 
     private func planLocally(origin: Waypoint, destination: Waypoint, vehicle: Vehicle,
-                             startSoc: Soc, childAges: [Int], avoidTolls: Bool) async -> Trip? {
+                             startSoc: Soc, childAges: [Int], avoidTolls: Bool,
+                             exactDestination: Bool = false) async -> Trip? {
         var from = origin
         if origin.name != "Current location", let c = await geocode(origin.name, near: origin.coordinate) {
             from.coordinate = c
         }
-        guard let destCoord = await geocode(destination.name, near: from.coordinate) else {
+        let destCoord: GeoCoordinate
+        if exactDestination {
+            destCoord = destination.coordinate
+        } else if let geocoded = await geocode(destination.name, near: from.coordinate) {
+            destCoord = geocoded
+        } else {
             routeOptions = []
             error = "Could not find \"\(destination.name)\". Try a fuller place name, e.g. \"Kuala Lumpur\" or \"Johor Bahru\"."
             return nil
@@ -94,7 +104,7 @@ final class TripPlannerService: ObservableObject {
         let polyline = data.polyline
         let instructions = data.instructions
         let whPerKm = vehicle.efficiencyWhPerKm
-        let minArrival = Soc(20)
+        let minArrival = VehicleService.storedReserveSoc
 
         // Simulate legs: drive down to the reserve, charge to 80%, repeat.
         var soc = startSoc
@@ -110,7 +120,7 @@ final class TripPlannerService: ObservableObject {
             remainingKm -= legKm
             let arrive = BatteryPredictionEngine.arrivalSoc(startSoc: soc, distanceKm: legKm, whPerKm: whPerKm, vehicle: vehicle)
             let depart = Soc(80)
-            let minutes = BatteryPredictionEngine.chargeMinutes(from: arrive, to: depart, maxKw: 120, batteryKwh: vehicle.effectiveBatteryKwh)
+            let minutes = BatteryPredictionEngine.chargeMinutes(from: arrive, to: depart, maxKw: min(120, vehicle.maxChargeKw), batteryKwh: vehicle.effectiveBatteryKwh)
             chargingMinutes += minutes
             let fraction = distanceKm > 0 ? drivenKm / distanceKm : 0
             let stopCoord = GeoCoordinate(
