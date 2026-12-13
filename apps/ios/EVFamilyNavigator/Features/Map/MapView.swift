@@ -50,6 +50,7 @@ struct MapView: View {
             }
             .overlay(alignment: .top) {
                 if container.navigationSession.isActive {
+                    VStack(spacing: 6) {
                     HStack(spacing: 12) {
                         Image(systemName: maneuverIcon(container.navigationSession.nextInstruction?.text ?? container.navigationSession.currentInstruction?.text ?? ""))
                             .font(.largeTitle).foregroundStyle(.green)
@@ -67,7 +68,24 @@ struct MapView: View {
                     .background(.thinMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
                     .padding(.horizontal, 12)
+                    if container.navigationSession.distanceToNextMetres < 500,
+                       let cue = LaneCue.parse(container.navigationSession.nextInstruction?.text
+                                               ?? container.navigationSession.currentInstruction?.text ?? "") {
+                        Label(cue.text, systemImage: cue.icon)
+                            .font(.headline)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(.thinMaterial)
+                            .clipShape(Capsule())
+                    }
+                    }
                     .padding(.top, 8)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if container.navigationSession.isActive {
+                    speedometer
+                        .padding(.leading, 12)
+                        .padding(.bottom, 190)
                 }
             }
             VStack(spacing: 10) {
@@ -89,6 +107,26 @@ struct MapView: View {
                         Text("To \(trip.destination.name)").font(.headline)
                         Text("Arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")% • \(trip.totalMinutes.map { String($0) } ?? "—") min total\(trip.chargingMinutes.map { $0 > 0 ? " • \($0) min charging" : "" } ?? "")")
                             .font(.subheadline).foregroundStyle(.secondary)
+                        if let option = selectedOption {
+                            Text("\(option.tolls.headline) • rates as of \(TollData.ratesAsOf)")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if container.tripService.routeOptions.count > 1, !container.navigationSession.isActive {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(Array(container.tripService.routeOptions.enumerated()), id: \.offset) { index, option in
+                                        Button("Route \(index + 1): \(option.label)") {
+                                            container.tripService.selectOption(index)
+                                            container.activeTrip = option.trip
+                                            vm.showTrip(option.trip)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .tint(index == container.tripService.selectedOptionIndex ? .green : .gray)
+                                        .font(.footnote)
+                                    }
+                                }
+                            }
+                        }
                         if container.navigationSession.isActive {
                             Text(liveSummary).font(.subheadline).foregroundStyle(.secondary)
                             HStack {
@@ -104,6 +142,7 @@ struct MapView: View {
                                 Button("Start live navigation") { startLive(trip) }
                                     .buttonStyle(.borderedProminent)
                                 Button("Steps") { showSteps = true }
+                                ShareLink(item: shareText(trip)) { Text("Share ETA") }
                                 Spacer()
                                 Button("End", role: .destructive) { container.activeTrip = nil }
                             }.font(.subheadline)
@@ -161,6 +200,14 @@ struct MapView: View {
             }
         }
         .onReceive(container.navigationSession.objectWillChange) { _ in navTick += 1 }
+        .onReceive(container.tripService.objectWillChange) { _ in navTick += 1 }
+        .alert("Check the back seat", isPresented: Binding(
+            get: { container.navigationSession.showChildReminder },
+            set: { container.navigationSession.showChildReminder = $0 })) {
+            Button("Done", role: .cancel) { container.navigationSession.showChildReminder = false }
+        } message: {
+            Text("Child reminder: check the back seat before leaving the car.")
+        }
         .onChange(of: container.navigationSession.coordinate) { _, coord in
             guard container.navigationSession.isActive, let coord else { return }
             vm.cameraPosition = .camera(MapCamera(centerCoordinate: coord.clLocation,
@@ -228,6 +275,38 @@ struct MapView: View {
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSteps = false } } }
             }
         }
+    }
+    private var selectedOption: RouteOption? {
+        let options = container.tripService.routeOptions
+        let i = container.tripService.selectedOptionIndex
+        return options.indices.contains(i) ? options[i] : nil
+    }
+    private func shareText(_ trip: Trip) -> String {
+        let s = container.navigationSession
+        let mins = s.isActive ? s.remainingMinutes : (trip.totalMinutes ?? 0)
+        let eta = Date().addingTimeInterval(Double(mins) * 60)
+        let soc = trip.arrivalSoc.map { " Arrival battery about \(Int($0.percent))%." } ?? ""
+        return "Heading to \(trip.destination.name). ETA \(eta.formatted(date: .omitted, time: .shortened)) (\(mins) min, estimate).\(soc)"
+    }
+    private var speedometer: some View {
+        let s = container.navigationSession
+        let limit = SpeedLimitEstimator.estimate(
+            instruction: s.currentInstruction?.text, coordinate: s.coordinate)
+        let over = s.speedKph > Double(limit.kph) + 5
+        return VStack(spacing: 2) {
+            Text("\(Int(s.speedKph.rounded()))")
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .foregroundStyle(over ? .red : .primary)
+            Text("km/h").font(.caption2).foregroundStyle(.secondary)
+            Text("\(limit.kph)")
+                .font(.headline.bold())
+                .padding(6)
+                .overlay(Circle().stroke(.red, lineWidth: 3))
+            Text("limit est.").font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .background(.thinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
     }
     private var liveSummary: String {
         let s = container.navigationSession
