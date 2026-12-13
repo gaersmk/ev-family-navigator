@@ -4,7 +4,7 @@ import UserNotifications
 final class TripPlannerViewModel: ObservableObject {
     @Published var originName = ""
     @Published var destinationName = ""
-    @Published var startSoc = Soc(80)
+    @Published var startSoc = VehicleService.storedCurrentSoc
     @Published var childAges: [Int] = []
     @Published var avoidTolls = false
     @Published var plannedTrip: Trip?
@@ -29,6 +29,13 @@ final class TripPlannerViewModel: ObservableObject {
         let dest = Waypoint(kind: .destination, name: destinationName, coordinate: originCoord)
         isPlanning = true; defer { isPlanning = false }
         plannedTrip = await container.tripService.plan(origin: origin, destination: dest, vehicle: vehicle, startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls || UserDefaults.standard.string(forKey: "routePreference") == "avoidTolls")
+        if let t = plannedTrip {
+            container.placeHistory.record(name: t.destination.name, coordinate: t.destination.coordinate)
+            // Destination parking suggestions (cheapest + most convenient
+            // within 1 km); loads in background so Start navigation is
+            // not blocked.
+            Task { await container.destinationParking.loadIfNeeded(for: t) }
+        }
         routeOptions = container.tripService.routeOptions
         selectedOptionIndex = container.tripService.selectedOptionIndex
         error = container.tripService.error
