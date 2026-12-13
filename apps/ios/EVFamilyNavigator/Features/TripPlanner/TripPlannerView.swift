@@ -3,16 +3,24 @@ import SwiftUI
 struct TripPlannerView: View {
     @EnvironmentObject var container: AppContainer
     @StateObject private var vm: TripPlannerViewModel
+    @State private var editCar = false
     init() { _vm = StateObject(wrappedValue: TripPlannerViewModel()) }
     var body: some View {
         Form {
             Section("Route") {
-                TextField("From (blank = current location)", text: $vm.originName)
-                TextField("To", text: $vm.destinationName)
+                PlaceAutocompleteField(placeholder: "From (blank = current location)", text: $vm.originName) { _ in }
+                PlaceAutocompleteField(placeholder: "To", text: $vm.destinationName) { _ in }
                 Toggle("Avoid tolls", isOn: $vm.avoidTolls)
             }
             Section("Vehicle & battery") {
-                Text(container.vehicleService.defaultVehicle.map { "\($0.make) \($0.model) • \($0.batteryKwh, specifier: "%.0f") kWh" } ?? "No vehicle — add one in Profile")
+                Text(container.vehicleService.defaultVehicle.map { "\($0.make) \($0.model) • \($0.batteryKwh, specifier: "%.2f") kWh" } ?? "No vehicle — add one in Profile")
+                Toggle("Edit my car", isOn: $editCar)
+                if editCar {
+                    VehicleEditorFields {
+                        editCar = false
+                        vm.startSoc = Soc(container.vehicleService.currentSocPercent)
+                    }
+                }
                 HStack { Text("Start SoC"); Spacer(); Text("\(Int(vm.startSoc.percent))%") }
                 Slider(value: $vm.startSoc.percent, in: 10...100, step: 5)
             }
@@ -31,6 +39,16 @@ struct TripPlannerView: View {
                     container.selectedTab = 1
                 }.buttonStyle(.borderedProminent)
             }
+            if let trip = vm.plannedTrip {
+                Section {
+                    DestinationParkingCard(baseTrip: trip, compact: false) { newTrip in
+                        vm.plannedTrip = newTrip
+                        vm.routeOptions = container.tripService.routeOptions
+                        vm.selectedOptionIndex = container.tripService.selectedOptionIndex
+                        container.activeTrip = newTrip
+                    }
+                }
+            }
             if vm.routeOptions.count > 1 {
                 Section("Route options") {
                     ForEach(Array(vm.routeOptions.enumerated()), id: \.offset) { index, option in
@@ -46,14 +64,22 @@ struct TripPlannerView: View {
                             }
                         }
                     }
-                    Text("ERP/toll rates as of \(TollData.ratesAsOf). ERP weekdays only.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Text("ERP / tolls included per route").font(.caption).foregroundStyle(.secondary)
+                        InfoButton(title: "ERP / toll rates",
+                                   message: "Rates as of \(TollData.ratesAsOf). ERP weekdays only, in active periods. PLUS tolls are Class 1 segment estimates.")
+                    }
                 }
             }
             if let trip = vm.plannedTrip {
                 if let option = vm.routeOptions.indices.contains(vm.selectedOptionIndex) ? vm.routeOptions[vm.selectedOptionIndex] : nil,
                    !option.tolls.charges.isEmpty {
-                    Section("ERP / tolls (rates as of \(TollData.ratesAsOf))") {
+                    Section {
+                        HStack {
+                            Text("ERP / tolls")
+                            InfoButton(title: "ERP / toll rates",
+                                       message: "Rates as of \(TollData.ratesAsOf). ERP weekdays only, in active periods. $0 outside active hours. PLUS tolls are Class 1 segment estimates; exact charge depends on entry/exit plazas.")
+                        }
                         ForEach(option.tolls.charges) { charge in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -69,6 +95,8 @@ struct TripPlannerView: View {
                     }
                 }
                 Section("Leave later (estimate)") {
+                    Text("Estimated from planned trip duration plus your buffer. No historical traffic prediction — check live traffic before leaving, especially for the Causeway.")
+                        .font(.caption).foregroundStyle(.secondary)
                     Toggle("Arrive by a set time", isOn: $vm.leaveLaterEnabled)
                     if vm.leaveLaterEnabled {
                         DatePicker("Arrive by", selection: $vm.arrivalTime, displayedComponents: [.date, .hourAndMinute])
@@ -84,19 +112,27 @@ struct TripPlannerView: View {
                 }
                 Section("Plan") {
                     NavigationLink(destination: TripDetailView(trip: trip)) {
-                        Text("\(trip.destination.name) • \(trip.totalMinutes.map { String($0) } ?? "—") min • arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")%")
+                        Text("\(DisplayFormat.placeName(trip.destination.name)) • \(DisplayFormat.duration(minutes: trip.totalMinutes)) • arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")%")
                     }
                     ShareLink(item: shareText(trip)) { Label("Share ETA", systemImage: "square.and.arrow.up") }
-                    NavigationLink(destination: FamilyStopDiscoveryView(trip: trip)) { Text("Family stops along route") }
+                    NavigationLink(destination: FamilyStopDiscoveryView(trip: trip) { newTrip in
+                        vm.plannedTrip = newTrip
+                        vm.routeOptions = container.tripService.routeOptions
+                        vm.selectedOptionIndex = container.tripService.selectedOptionIndex
+                    }) { Text("Family stops along route") }
+                    ForEach(container.familyService.addedStops) { s in
+                        Label("\(s.name) • \(s.kind.displayName) • \(s.durationMinutes ?? 20) min", systemImage: "mappin.circle")
+                            .font(.subheadline)
+                    }
                     NavigationLink(destination: ChargingDiscoveryView()) { Text("Charging stops") }
                 }
             }
         }.navigationTitle("Plan a trip")
-        .onAppear { vm.configure(container) }
+        .onAppear { vm.configure(container); if let t = vm.plannedTrip { container.familyService.loadAdded(for: t) } }
     }
     private func shareText(_ trip: Trip) -> String {
         let eta = Date().addingTimeInterval(Double(trip.totalMinutes ?? 0) * 60)
         let soc = trip.arrivalSoc.map { " Arrival battery about \(Int($0.percent))%." } ?? ""
-        return "Heading to \(trip.destination.name). ETA \(eta.formatted(date: .omitted, time: .shortened)) (\(trip.totalMinutes ?? 0) min, estimate).\(soc)"
+        return "Heading to \(DisplayFormat.placeName(trip.destination.name)). ETA \(eta.formatted(date: .omitted, time: .shortened)) (\(DisplayFormat.duration(minutes: trip.totalMinutes)), estimate).\(soc)"
     }
 }
