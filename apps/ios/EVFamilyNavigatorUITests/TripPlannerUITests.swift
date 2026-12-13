@@ -51,7 +51,16 @@ final class TripPlannerUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("Jurong East")
-        app.buttons.matching(NSPredicate(format: "label == %@", "Go")).firstMatch.tap()
+        // Prefer a matching suggestion; otherwise tap the app Go button
+        // (not the keyboard return key, which also reads "Go").
+        let suggestion = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Jurong East")).firstMatch
+        if suggestion.waitForExistence(timeout: 5), suggestion.isHittable {
+            suggestion.tap()
+        } else {
+            let go = app.buttons["whereToGo"]
+            XCTAssertTrue(go.waitForExistence(timeout: 5))
+            go.tap()
+        }
         let steps = app.buttons["Steps"]
         XCTAssertTrue(steps.waitForExistence(timeout: 60), "Search navigation did not produce a trip")
         scrollToHittable(app, steps)
