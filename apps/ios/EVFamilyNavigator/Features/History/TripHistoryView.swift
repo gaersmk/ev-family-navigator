@@ -6,8 +6,8 @@ struct TripHistoryView: View {
         List(trips) { t in
             NavigationLink(destination: TripDetailView(trip: t)) {
                 VStack(alignment: .leading) {
-                    Text("\(t.origin.name) → \(t.destination.name)").font(.headline)
-                    Text("\(t.createdAt, style: .date) • \(t.totalMinutes.map { String($0) } ?? "—") min • \(t.status.rawValue)")
+                    Text("\(DisplayFormat.placeName(t.origin.name)) → \(DisplayFormat.placeName(t.destination.name))").font(.headline)
+                    Text("\(t.createdAt, style: .date) • \(DisplayFormat.duration(minutes: t.totalMinutes)) • \(t.status.displayLabel)")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
