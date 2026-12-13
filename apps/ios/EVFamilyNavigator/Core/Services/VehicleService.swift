@@ -22,8 +22,23 @@ final class VehicleService: ObservableObject {
         Soc((UserDefaults.standard.object(forKey: reserveSocKey) as? Double) ?? 20)
     }
     static func loadOverride() -> Vehicle? {
-        guard let data = UserDefaults.standard.data(forKey: overrideKey) else { return nil }
-        return try? JSONDecoder().decode(Vehicle.self, from: data)
+        guard let data = UserDefaults.standard.data(forKey: overrideKey),
+              var vehicle = try? JSONDecoder().decode(Vehicle.self, from: data) else { return nil }
+        // Migration: an override identical to the old wrong defaults
+        // (70 kWh / 160 Wh/km / 200 kW) was never really edited — correct
+        // it to the Dongfeng 007 Standard Range 58.35 kWh pack. Genuine
+        // user edits are respected untouched.
+        if abs(vehicle.batteryKwh - 70) < 0.001,
+           abs(vehicle.efficiencyWhPerKm - 160) < 0.001,
+           abs(vehicle.maxChargeKw - 200) < 0.001 {
+            let ratio = vehicle.batteryKwh > 0 ? vehicle.usableBatteryKwh / vehicle.batteryKwh : 0.95
+            vehicle.batteryKwh = 58.35
+            vehicle.usableBatteryKwh = 58.35 * ratio
+            if let migrated = try? JSONEncoder().encode(vehicle) {
+                UserDefaults.standard.set(migrated, forKey: overrideKey)
+            }
+        }
+        return vehicle
     }
     var hasOverride: Bool { Self.loadOverride() != nil }
 

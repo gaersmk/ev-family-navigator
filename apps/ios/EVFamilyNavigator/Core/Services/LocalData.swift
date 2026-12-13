@@ -9,9 +9,13 @@ enum LocalData {
     /// Jurong West, used when location is unavailable yet.
     static let defaultCoordinate = GeoCoordinate(latitude: 1.3404, longitude: 103.7090)
 
+    /// Dongfeng 007 Cat A Standard Range: 58.35 kWh, 550 km claimed, RWD.
+    /// Consumption kept at a conservative real-world 160 Wh/km (claimed
+    /// 58.35/550 = 106 Wh/km is test-cycle, not highway/family driving);
+    /// editable in Vehicle & battery.
     static var vehicle: Vehicle {
         Vehicle(userId: guestUserId, make: "Dongfeng", model: "007",
-                batteryKwh: 70, efficiencyWhPerKm: 160,
+                batteryKwh: 58.35, efficiencyWhPerKm: 160,
                 connectorTypes: [.ccs, .type2], maxChargeKw: 200, isDefault: true)
     }
 
