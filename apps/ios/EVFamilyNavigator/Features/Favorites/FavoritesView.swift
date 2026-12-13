@@ -19,6 +19,5 @@ struct FavoritesView: View {
         }
         .navigationTitle("Saved")
         .task { await container.favoritesService.load() }
-        .toolbar { NavigationLink(destination: ParkingDiscoveryView()) { Text("Parking") } }
     }
 }
