@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TrafficAlertKind: String, Codable, CaseIterable, Sendable {
-    case congestion, accident, hazard, roadblock, police, speedCamera, construction, flood, closure
+    case congestion, accident, hazard, roadblock, police, speedCamera, construction, flood, closure, breakdown
 }
 public enum TrafficAlertStatus: String, Codable, Sendable {
     case active, expired, rejected, confirmed
