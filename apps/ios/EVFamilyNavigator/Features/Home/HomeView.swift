@@ -38,8 +38,15 @@ struct HomeView: View {
                         Label("Plan a trip", systemImage: "plus").frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent)
                 }
+                NavigationLink(destination: FavoritesView()) {
+                    Label("Saved places", systemImage: "bookmark.fill")
+                        .lineLimit(1).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Nearest chargers").font(.headline)
+                    Text("Live locations from Apple Maps and, with your LTA DataMall key in Settings, live SG availability/prices. Demo data is labelled and is not a real listing.")
+                        .font(.caption).foregroundStyle(.secondary)
                     ForEach(vm.nearbyChargers) { s in
                         NavigationLink(destination: ChargingStationDetailView(station: s)) {
                             HStack {
@@ -84,20 +91,66 @@ struct HomeView: View {
 struct TripDetailView: View {
     let trip: Trip
     @EnvironmentObject var container: AppContainer
+    private var destinationName: String { DisplayFormat.placeName(trip.destination.name) }
     var body: some View {
         List {
-            Text("Destination: \(trip.destination.name)")
-            Text("Start SoC: \(Int(trip.startSoc.percent))%")
-            Text("Arrival SoC: \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")%")
-            Text("Total: \(trip.totalMinutes.map { String($0) } ?? "—") min")
-            if let d = trip.drivingMinutes { Text("Driving: \(d) min") }
-            if let c = trip.chargingMinutes, c > 0 { Text("Charging: \(c) min") }
-            Text("Estimated cost: S$\(String(format: "%.2f", trip.totalCost.major))")
-            ForEach(trip.waypoints) { w in Text("\(w.kind.rawValue): \(w.name)") }
-            Button("Start navigation") {
-                container.activeTrip = trip
-                container.selectedTab = 1
-            }.buttonStyle(.borderedProminent)
-        }.navigationTitle(trip.name ?? "Trip")
+            Section {
+                LabeledContent {
+                    Text(destinationName).multilineTextAlignment(.trailing)
+                } label: { Label("Destination", systemImage: "flag.checkered") }
+                LabeledContent {
+                    Text("\(Int(trip.startSoc.percent))%")
+                } label: { Label("Start charge", systemImage: "battery.100percent") }
+                LabeledContent {
+                    Text(trip.arrivalSoc.map { "\(Int($0.percent))%" } ?? "—")
+                } label: { Label("Arrival charge", systemImage: "battery.50percent") }
+                LabeledContent {
+                    Text(DisplayFormat.duration(minutes: trip.totalMinutes))
+                } label: { Label("Total time", systemImage: "clock.fill") }
+                if let d = trip.drivingMinutes {
+                    LabeledContent {
+                        Text(DisplayFormat.duration(minutes: d))
+                    } label: { Label("Driving", systemImage: "car.fill") }
+                }
+                if let c = trip.chargingMinutes, c > 0 {
+                    LabeledContent {
+                        Text(DisplayFormat.duration(minutes: c))
+                    } label: { Label("Charging", systemImage: "bolt.fill") }
+                }
+                LabeledContent {
+                    Text("S$\(String(format: "%.2f", trip.totalCost.major))")
+                } label: { Label("Estimated cost", systemImage: "dollarsign.circle.fill") }
+            }
+            if !trip.waypoints.isEmpty {
+                Section("Itinerary") {
+                    ForEach(trip.waypoints) { w in
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: w.kind.systemImage)
+                                .foregroundStyle(.green)
+                                .frame(width: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(w.kind.displayLabel)
+                                    .font(.caption.bold())
+                                    .foregroundStyle(.secondary)
+                                Text(DisplayFormat.placeName(w.name))
+                            }
+                        }
+                    }
+                }
+            }
+            Section {
+                Button {
+                    container.activeTrip = trip
+                    container.selectedTab = 1
+                } label: {
+                    Text("Start navigation")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
+        }
+        .navigationTitle("To \(destinationName)")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
