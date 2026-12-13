@@ -99,7 +99,7 @@ struct PlaceAutocompleteField: View {
         out += completer.completions.map {
             PlaceSuggestion(kind: .apple, title: $0.title, subtitle: $0.subtitle, completion: $0)
         }
-        return Array(out.prefix(9))
+        return Array(out.prefix(6))
     }
 
     var body: some View {
