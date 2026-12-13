@@ -15,7 +15,11 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
     @Published public private(set) var remainingMetres: Double = 0
     @Published public private(set) var remainingMinutes: Int = 0
     @Published public private(set) var speedKph: Double = 0
+    /// Smoothed display heading (degrees, unwrapped to avoid 359->0 spin):
+    /// GPS course when moving, compass when stationary/slow.
     @Published public private(set) var heading: Double = 0
+    private var compassHeading: Double?
+    private var courseHeading: Double?
     @Published public private(set) var coordinate: GeoCoordinate?
     @Published public private(set) var hasArrived = false
     @Published public var showChildReminder = false
@@ -40,7 +44,7 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         manager.distanceFilter = 5
-        manager.headingFilter = 5
+        manager.headingFilter = 2
     }
 
     public func start(trip: Trip) {
@@ -124,7 +128,20 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
     }
     nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         let h = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        Task { @MainActor in if h >= 0 { self.heading = h } }
+        Task { @MainActor in
+            guard h >= 0 else { return }
+            self.compassHeading = h
+            if self.speedKph < 10 { self.updateDisplayHeading(target: h) }
+        }
+    }
+
+    /// Shortest-arc smoothing; heading stays unwrapped so the puck/camera
+    /// never spin the long way across north.
+    private func updateDisplayHeading(target: Double) {
+        var delta = (target - heading).truncatingRemainder(dividingBy: 360)
+        if delta > 180 { delta -= 360 }
+        if delta < -180 { delta += 360 }
+        heading += delta * 0.4
     }
 
     private func handle(_ loc: CLLocation) {
@@ -133,7 +150,12 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
         coordinate = here
         if loc.speed >= 0 { speedKph = loc.speed * 3.6 }
         checkOverSpeed(here: here)
-        if loc.course >= 0 { heading = loc.course }
+        if loc.course >= 0 { courseHeading = loc.course }
+        if loc.speed >= 3, let course = courseHeading {
+            updateDisplayHeading(target: course)
+        } else if let compass = compassHeading {
+            updateDisplayHeading(target: compass)
+        }
         // Arrival
         if here.distance(to: trip.destination.coordinate) < 60 {
             if !hasArrived {
