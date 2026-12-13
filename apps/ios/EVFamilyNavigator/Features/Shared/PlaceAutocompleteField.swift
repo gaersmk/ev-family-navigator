@@ -103,8 +103,9 @@ struct PlaceAutocompleteField: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+        // Dropdown is an overlay so it never expands the parent row and
+        // displaces/covers sibling controls (e.g. the Go button).
+        HStack(spacing: 6) {
                 TextField(placeholder, text: $text)
                     .focused($focused)
                     .submitLabel(submitLabel)
@@ -130,7 +131,8 @@ struct PlaceAutocompleteField: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear")
                 }
-            }
+        }
+        .overlay(alignment: .topLeading) {
             if !suggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(suggestions) { s in
@@ -154,8 +156,11 @@ struct PlaceAutocompleteField: View {
                 }
                 .background(.thinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
+                .shadow(radius: 8)
+                .offset(y: 40)
             }
         }
+        .zIndex(10)
     }
 
     private func select(_ s: PlaceSuggestion) {
