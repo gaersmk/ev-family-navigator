@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// Waze-inspired traffic, built on our own data:
 /// - Crowdsourced reports (accident, hazard, police, closure...) stored on
@@ -95,6 +96,7 @@ final class TrafficService: ObservableObject {
     }
     private static func kind(forLtaType type: String) -> TrafficAlertKind {
         switch type.lowercased() {
+        case let t where t.contains("breakdown"): return .breakdown
         case let t where t.contains("accident"): return .accident
         case let t where t.contains("roadwork") || t.contains("construction"): return .construction
         case let t where t.contains("heavy"): return .congestion
@@ -127,19 +129,43 @@ extension TrafficAlertKind {
         case .construction: return "Roadworks"
         case .flood: return "Flooding"
         case .closure: return "Road closed"
+        case .breakdown: return "Vehicle breakdown"
         }
     }
     var systemImage: String {
         switch self {
         case .congestion: return "car.2.fill"
-        case .accident: return "car.side.fill"
+        case .accident: return "car.side.rear.and.collision.and.car.side.front"
         case .hazard: return "exclamationmark.triangle.fill"
-        case .roadblock: return "octagon.fill"
+        case .roadblock: return "hand.raised.fill"
         case .police: return "shield.fill"
         case .speedCamera: return "camera.fill"
         case .construction: return "cone.fill"
         case .flood: return "water.waves"
         case .closure: return "xmark.octagon.fill"
+        case .breakdown: return "wrench.and.screwdriver.fill"
+        }
+    }
+    /// Distinct pin colour per kind so alerts are told apart at a glance.
+    var tintColor: Color {
+        switch self {
+        case .congestion: return .purple
+        case .accident: return .red
+        case .hazard: return .orange
+        case .roadblock: return .indigo
+        case .police: return .blue
+        case .speedCamera: return .pink
+        case .construction: return .yellow
+        case .flood: return .cyan
+        case .closure: return .black
+        case .breakdown: return .brown
+        }
+    }
+    /// Icon colour on top of tintColor (black on yellow/cyan for contrast).
+    var pinForeground: Color {
+        switch self {
+        case .construction, .flood: return .black
+        default: return .white
         }
     }
 }

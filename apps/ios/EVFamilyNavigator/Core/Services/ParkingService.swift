@@ -17,29 +17,37 @@ final class ParkingService: ObservableObject {
     private let api: APIClientProtocol
     init(api: APIClientProtocol) { self.api = api }
 
-    func nearby(_ coordinate: GeoCoordinate, destination: GeoCoordinate? = nil, radiusMetres: Int = 2000) async {
+    func nearby(_ coordinate: GeoCoordinate, destination: GeoCoordinate? = nil, radiusMetres: Int = 3000) async {
         isLoading = true; defer { isLoading = false }
-        if let fetched: [ParkingFacility] = try? await api.get("v1/parking/nearby", query: ["lat": "\(coordinate.latitude)", "lng": "\(coordinate.longitude)", "radius_m": "\(radiusMetres)"]),
-           !fetched.isEmpty {
-            facilities = fetched
-            sourceNote = "Live from EV Family Navigator"
-            return
-        }
-        if let live = await fetchLTA(near: coordinate), !live.isEmpty {
-            facilities = live
-            sourceNote = "Live lots from LTA DataMall (updates ~1 min). HDB/URA price is the standard rate; mall rates vary."
-            return
-        }
-        let places = await fetchAppleMaps(near: coordinate)
-        if !places.isEmpty {
-            facilities = places
-            sourceNote = "Locations from Apple Maps. Add your free LTA DataMall key in Settings for live lots and standard HDB/URA rates."
-            return
-        }
-        sourceNote = "No parking found nearby. Add your free LTA DataMall key in Settings for live lots."
+        let result = await options(near: coordinate, radiusMetres: radiusMetres)
+        facilities = result.facilities
+        sourceNote = result.sourceNote
     }
 
-    private func fetchLTA(near coordinate: GeoCoordinate) async -> [ParkingFacility]? {
+    /// Parking options around a coordinate without touching the Parking
+    /// tab's list — used for destination-parking suggestions (1 km).
+    func options(near coordinate: GeoCoordinate, radiusMetres: Int) async
+        -> (facilities: [ParkingFacility], sourceNote: String) {
+        if let fetched: [ParkingFacility] = try? await api.get("v1/parking/nearby", query: ["lat": "\(coordinate.latitude)", "lng": "\(coordinate.longitude)", "radius_m": "\(radiusMetres)"]),
+           !fetched.isEmpty {
+            let within = fetched
+                .filter { $0.coordinate.distance(to: coordinate) <= Double(radiusMetres) }
+                .sorted { $0.coordinate.distance(to: coordinate) < $1.coordinate.distance(to: coordinate) }
+            if !within.isEmpty {
+                return (MallParkingRates.enrichAll(within), "Live from EV Family Navigator")
+            }
+        }
+        if let live = await fetchLTA(near: coordinate, radiusMetres: radiusMetres), !live.isEmpty {
+            return (MallParkingRates.enrichAll(live), "Live lots from LTA DataMall (updates ~1 min). HDB/URA price is the standard rate; mall rates from researched table (\(MallParkingRates.researchedOn)), check signage.")
+        }
+        let places = await fetchAppleMaps(near: coordinate, radiusMetres: radiusMetres)
+        if !places.isEmpty {
+            return (MallParkingRates.enrichAll(places), "Locations from Apple Maps; mall rates from researched table (\(MallParkingRates.researchedOn)), check signage. Add your free LTA DataMall key in Settings for live lots.")
+        }
+        return ([], "No parking found within \(radiusMetres) m. Add your free LTA DataMall key in Settings for live lots.")
+    }
+
+    private func fetchLTA(near coordinate: GeoCoordinate, radiusMetres: Int) async -> [ParkingFacility]? {
         guard let key = UserDefaults.standard.string(forKey: "ltaDataMallKey"), !key.isEmpty else { return nil }
         struct Response: Decodable { let value: [Item] }
         struct Item: Decodable {
@@ -79,7 +87,7 @@ final class ParkingService: ObservableObject {
             guard parts.count == 2 else { return nil }
             let coord = GeoCoordinate(latitude: parts[0], longitude: parts[1])
             let distance = origin.distance(from: CLLocation(latitude: parts[0], longitude: parts[1]))
-            guard distance <= 3000 else { return nil }
+            guard distance <= Double(radiusMetres) else { return nil }
             let central = (1.27...1.31).contains(parts[0]) && (103.83...103.87).contains(parts[1])
             let isPublic = item.agency == "HDB" || item.agency == "URA"
             let hourly: Money? = isPublic ? Money(minorUnits: central ? 240 : 120, currency: "SGD") : nil
@@ -93,21 +101,23 @@ final class ParkingService: ObservableObject {
                 availableBays: item.availableLots,
                 hourlyRate: hourly,
                 dailyRate: daily,
-                restrictions: isPublic ? "Standard \(item.agency) rate\(central ? " (Central Area)" : ""); night cap $5 (10.30pm–7am)" : "Mall rate set by operator",
+                restrictions: isPublic ? "Standard \(item.agency) rate\(central ? " (Central Area)" : ""); night cap $5 (10.30pm–7am)" : "Mall rate — see researched table if matched, else check signage",
                 updatedAt: Date())
             return (distance, facility)
         }
         return mapped.sorted { $0.0 < $1.0 }.prefix(30).map { $0.1 }
     }
 
-    private func fetchAppleMaps(near coordinate: GeoCoordinate) async -> [ParkingFacility] {
+    private func fetchAppleMaps(near coordinate: GeoCoordinate, radiusMetres: Int) async -> [ParkingFacility] {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = "parking"
+        let delta = max(0.01, Double(radiusMetres) * 2.2 / 111_000)
         request.region = MKCoordinateRegion(center: coordinate.clLocation,
-                                            span: MKCoordinateSpan(latitudeDelta: 0.03, longitudeDelta: 0.03))
+                                            span: MKCoordinateSpan(latitudeDelta: delta, longitudeDelta: delta))
         guard let response = try? await MKLocalSearch(request: request).start() else { return [] }
         let origin = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         return response.mapItems
+            .filter { origin.distance(from: $0.placemark.location ?? origin) <= Double(radiusMetres) }
             .sorted { origin.distance(from: $0.placemark.location ?? origin) < origin.distance(from: $1.placemark.location ?? origin) }
             .prefix(30)
             .map { item in
