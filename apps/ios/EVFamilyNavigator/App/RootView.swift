@@ -31,8 +31,8 @@ struct MainTabView: View {
             NavigationStack { ChargingDiscoveryView() }
                 .tabItem { Label("Charge", systemImage: "bolt.car.fill") }
                 .tag(3)
-            NavigationStack { FavoritesView() }
-                .tabItem { Label("Saved", systemImage: "bookmark.fill") }
+            NavigationStack { ParkingDiscoveryView() }
+                .tabItem { Label("Parking", systemImage: "parkingsign.square.fill") }
                 .tag(4)
         }
     }
