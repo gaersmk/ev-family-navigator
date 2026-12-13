@@ -3,8 +3,28 @@ import MapKit
 
 struct ParkingDiscoveryView: View {
     @EnvironmentObject var container: AppContainer
+    @State private var searchText = ""
+    @State private var searchCentre: GeoCoordinate?
+    @State private var searchName: String?
     var body: some View {
         List {
+            Section {
+                PlaceAutocompleteField(placeholder: "Parking near…", text: $searchText) { s in
+                    if let c = s.coordinate {
+                        searchCentre = c; searchName = s.title
+                        container.placeHistory.record(name: s.title, coordinate: c)
+                        Task { await load() }
+                    }
+                }
+                if let searchName {
+                    HStack {
+                        Text("Near \(searchName)").font(.subheadline).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Near me") { self.searchCentre = nil; self.searchName = nil; searchText = ""; Task { await load() } }
+                            .font(.subheadline)
+                    }
+                }
+            }
             ForEach(container.parkingService.facilities) { f in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -23,7 +43,7 @@ struct ParkingDiscoveryView: View {
                                     origin: Waypoint(kind: .origin, name: "Current location", coordinate: origin),
                                     destination: Waypoint(kind: .destination, name: f.name, coordinate: f.coordinate),
                                     vehicle: container.vehicleService.defaultVehicle ?? LocalData.vehicle,
-                                    startSoc: Soc(80), childAges: [], avoidTolls: false) {
+                                    startSoc: VehicleService.storedCurrentSoc, childAges: [], avoidTolls: false) {
                                     container.activeTrip = trip
                                     container.selectedTab = 1
                                 }
@@ -51,7 +71,7 @@ struct ParkingDiscoveryView: View {
         .refreshable { await load() }
     }
     private func load() async {
-        await container.parkingService.nearby(container.locationService.coordinate ?? LocalData.defaultCoordinate)
+        await container.parkingService.nearby(searchCentre ?? container.locationService.coordinate ?? LocalData.defaultCoordinate)
     }
     private func detail(for f: ParkingFacility) -> String {
         var parts: [String] = []
