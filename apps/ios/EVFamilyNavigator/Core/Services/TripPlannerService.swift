@@ -1,13 +1,33 @@
 import Foundation
 import MapKit
+
+/// One selectable route alternative with its own planned Trip (v8).
+struct RouteOption: Identifiable {
+    let id = UUID()
+    let trip: Trip
+    let tolls: TollData.Summary
+    var label: String {
+        let mins = trip.totalMinutes.map { "\($0) min" } ?? "— min"
+        let km = trip.route.map { String(format: "%.0f km", $0.distanceKm) } ?? ""
+        let soc = trip.arrivalSoc.map { "arrive \(Int($0.percent))%" } ?? ""
+        return [mins, km, tolls.headline, soc].filter { !$0.isEmpty }.joined(separator: " • ")
+    }
+}
 @MainActor
 final class TripPlannerService: ObservableObject {
     @Published var currentTrip: Trip?
+    @Published var routeOptions: [RouteOption] = []
+    @Published var selectedOptionIndex = 0
     @Published var isPlanning = false
     @Published var error: String?
     private let api: APIClientProtocol
     private let location: LocationService
     init(api: APIClientProtocol, location: LocationService) { self.api = api; self.location = location }
+    func selectOption(_ index: Int) {
+        guard routeOptions.indices.contains(index) else { return }
+        selectedOptionIndex = index
+        currentTrip = routeOptions[index].trip
+    }
     func plan(origin: Waypoint, destination: Waypoint, vehicle: Vehicle, startSoc: Soc, childAges: [Int], avoidTolls: Bool) async -> Trip? {
         isPlanning = true; defer { isPlanning = false }
         error = nil
@@ -23,7 +43,10 @@ final class TripPlannerService: ObservableObject {
                       childAges: childAges, avoidTolls: avoidTolls, connectorTypes: vehicle.connectorTypes.map { $0.rawValue })
         do {
             let trip: Trip = try await api.post("v1/trips/plan", body: req)
-            currentTrip = trip; return trip
+            currentTrip = trip
+            routeOptions = [RouteOption(trip: trip, tolls: TollData.summary(polyline: trip.route?.polyline ?? []))]
+            selectedOptionIndex = 0
+            return trip
         } catch {
             // Backend not deployed yet: plan locally with MapKit search/routing
             // and the on-device battery model. Estimates, not live traffic/chargers.
@@ -39,13 +62,37 @@ final class TripPlannerService: ObservableObject {
             from.coordinate = c
         }
         guard let destCoord = await geocode(destination.name, near: from.coordinate) else {
+            routeOptions = []
             error = "Could not find \"\(destination.name)\". Try a fuller place name, e.g. \"Kuala Lumpur\" or \"Johor Bahru\"."
             return nil
         }
         var to = destination
         to.coordinate = destCoord
 
-        let (distanceKm, drivingMinutes, polyline, instructions) = await route(from: from.coordinate, to: to.coordinate, avoidTolls: avoidTolls)
+        let routes = await routes(from: from.coordinate, to: to.coordinate, avoidTolls: avoidTolls)
+        routeOptions = routes.map { data in
+            let trip = makeTrip(from: from, to: to, data: data, vehicle: vehicle,
+                                startSoc: startSoc, childAges: childAges, avoidTolls: avoidTolls)
+            return RouteOption(trip: trip, tolls: TollData.summary(polyline: data.polyline))
+        }
+        selectedOptionIndex = 0
+        currentTrip = routeOptions.first?.trip
+        return currentTrip
+    }
+
+    private struct RouteData {
+        let km: Double
+        let minutes: Int
+        let polyline: [GeoCoordinate]
+        let instructions: [RouteInstruction]
+    }
+
+    private func makeTrip(from: Waypoint, to: Waypoint, data: RouteData, vehicle: Vehicle,
+                          startSoc: Soc, childAges: [Int], avoidTolls: Bool) -> Trip {
+        let distanceKm = data.km
+        let drivingMinutes = data.minutes
+        let polyline = data.polyline
+        let instructions = data.instructions
         let whPerKm = vehicle.efficiencyWhPerKm
         let minArrival = Soc(20)
 
@@ -80,7 +127,7 @@ final class TripPlannerService: ObservableObject {
         let energyKwh = ConsumptionModel.energyKwh(distanceKm: distanceKm, whPerKm: whPerKm)
         let cost = Money(minorUnits: Int(energyKwh * 60)) // demo estimate at S$0.60/kWh
 
-        let trip = Trip(userId: LocalData.guestUserId, vehicleId: vehicle.id,
+        return Trip(userId: LocalData.guestUserId, vehicleId: vehicle.id,
                         name: "To \(to.name) (local estimate)",
                         origin: from, destination: to,
                         waypoints: [from] + stops + [to],
@@ -92,9 +139,8 @@ final class TripPlannerService: ObservableObject {
                         totalMinutes: drivingMinutes + chargingMinutes,
                         drivingMinutes: drivingMinutes, chargingMinutes: chargingMinutes,
                         totalCost: cost, childAges: childAges, avoidTolls: avoidTolls)
-        currentTrip = trip
-        return trip
     }
+
 
     private func geocode(_ name: String, near: GeoCoordinate) async -> GeoCoordinate? {
         let known: [(String, GeoCoordinate)] = [
@@ -119,34 +165,36 @@ final class TripPlannerService: ObservableObject {
         return known.first(where: { lower.contains($0.0) })?.1
     }
 
-    private func route(from: GeoCoordinate, to: GeoCoordinate, avoidTolls: Bool) async -> (km: Double, minutes: Int, polyline: [GeoCoordinate], instructions: [RouteInstruction]) {
+    /// Alternate routes from MapKit (v8); straight-line estimate fallback.
+    private func routes(from: GeoCoordinate, to: GeoCoordinate, avoidTolls: Bool) async -> [RouteData] {
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: from.clLocation))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: to.clLocation))
         request.transportType = .automobile
         request.tollPreference = avoidTolls ? .avoid : .any
         request.departureDate = Date()
-        if let response = try? await MKDirections(request: request).calculate(),
-           let route = response.routes.first {
-            var coords: [GeoCoordinate] = []
-            let poly = route.polyline
-            var buffer = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: poly.pointCount)
-            poly.getCoordinates(&buffer, range: NSRange(location: 0, length: poly.pointCount))
-            coords = buffer.map { GeoCoordinate(latitude: $0.latitude, longitude: $0.longitude) }
-            let steps = route.steps.filter { !$0.instructions.isEmpty }.map { step in
-                RouteInstruction(text: step.instructions, distanceMetres: step.distance,
-                                 coordinate: GeoCoordinate(latitude: step.polyline.coordinate.latitude,
-                                                           longitude: step.polyline.coordinate.longitude),
-                                 maneuver: .straight)
+        request.requestsAlternateRoutes = true
+        if let response = try? await MKDirections(request: request).calculate(), !response.routes.isEmpty {
+            return response.routes.map { route in
+                var buffer = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: route.polyline.pointCount)
+                route.polyline.getCoordinates(&buffer, range: NSRange(location: 0, length: route.polyline.pointCount))
+                let coords = buffer.map { GeoCoordinate(latitude: $0.latitude, longitude: $0.longitude) }
+                let steps = route.steps.filter { !$0.instructions.isEmpty }.map { step in
+                    RouteInstruction(text: step.instructions, distanceMetres: step.distance,
+                                     coordinate: GeoCoordinate(latitude: step.polyline.coordinate.latitude,
+                                                               longitude: step.polyline.coordinate.longitude),
+                                     maneuver: .straight)
+                }
+                return RouteData(km: route.distance / 1000,
+                                 minutes: Int((route.expectedTravelTime / 60).rounded()),
+                                 polyline: coords, instructions: steps)
             }
-            return (route.distance / 1000, Int((route.expectedTravelTime / 60).rounded()), coords, steps)
         }
-        // Routing unavailable (e.g. free-account limits): estimate from
-        // straight-line distance with a road factor.
         let straightKm = from.distance(to: to) / 1000
         let roadKm = straightKm * 1.3
         let avgKph = roadKm > 50 ? 80.0 : 40.0
-        return (roadKm, Int((roadKm / avgKph * 60).rounded()), [from, to], [])
+        return [RouteData(km: roadKm, minutes: Int((roadKm / avgKph * 60).rounded()),
+                          polyline: [from, to], instructions: [])]
     }
 
     func loadHistory() async -> [Trip] {

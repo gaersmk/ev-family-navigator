@@ -18,6 +18,7 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
     @Published public private(set) var heading: Double = 0
     @Published public private(set) var coordinate: GeoCoordinate?
     @Published public private(set) var hasArrived = false
+    @Published public var showChildReminder = false
     /// Called when the driver is off-route; caller should replan from here.
     public var onOffRoute: ((GeoCoordinate) -> Void)?
 
@@ -31,6 +32,7 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
     private var warnedStepIndex = -1
     private var lastRerouteAt: Date = .distantPast
     private var offRouteCount = 0
+    private var lastOverSpeedAt: Date = .distantPast
 
     public init(etaService: ETAService, rerouteService: TrafficRerouteService) {
         super.init()
@@ -44,6 +46,7 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
         self.trip = trip
         isActive = true
         hasArrived = false
+        showChildReminder = false
         currentStepIndex = 0
         warnedStepIndex = -1
         offRouteCount = 0
@@ -85,10 +88,21 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
         currentInstruction = instructions[currentStepIndex]
         nextInstruction = currentStepIndex + 1 < instructions.count ? instructions[currentStepIndex + 1] : nil
         distanceToNextMetres = max(0, (stepBoundaries[currentStepIndex]) - travelled)
-        if distanceToNextMetres < 350, distanceToNextMetres > 80, warnedStepIndex != currentStepIndex,
+        let lessChatty = UserDefaults.standard.bool(forKey: "lessChattyVoice")
+        if !lessChatty, distanceToNextMetres < 350, distanceToNextMetres > 80, warnedStepIndex != currentStepIndex,
            let next = nextInstruction {
             warnedStepIndex = currentStepIndex
             speak("In \(Int(distanceToNextMetres / 50) * 50) metres, \(next.text)")
+        }
+    }
+
+    private func checkOverSpeed(here: GeoCoordinate) {
+        guard UserDefaults.standard.object(forKey: "overSpeedVoice") as? Bool ?? true else { return }
+        let limit = SpeedLimitEstimator.estimate(
+            instruction: currentInstruction?.text, coordinate: here).kph
+        if speedKph > Double(limit) + 5, Date().timeIntervalSince(lastOverSpeedAt) > 60 {
+            lastOverSpeedAt = Date()
+            speak("Over the estimated speed limit of \(limit).")
         }
     }
 
@@ -116,12 +130,17 @@ public final class NavigationSession: NSObject, ObservableObject, CLLocationMana
         let here = GeoCoordinate(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude)
         coordinate = here
         if loc.speed >= 0 { speedKph = loc.speed * 3.6 }
+        checkOverSpeed(here: here)
         if loc.course >= 0 { heading = loc.course }
         // Arrival
         if here.distance(to: trip.destination.coordinate) < 60 {
             if !hasArrived {
                 hasArrived = true
                 speak("You have arrived at \(trip.destination.name).")
+                if UserDefaults.standard.bool(forKey: "childReminder") {
+                    showChildReminder = true
+                    speak("Check the back seat before you leave the car.")
+                }
             }
             remainingMetres = 0
             remainingMinutes = 0
