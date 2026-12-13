@@ -13,7 +13,7 @@ struct ProfileView: View {
             Section("Vehicles") {
                 ForEach(container.vehicleService.vehicles) { v in
                     Button { showEditVehicle = true } label: {
-                        HStack { Text("\(v.make) \(v.model)"); Spacer(); Text("\(v.batteryKwh, specifier: "%.0f") kWh • \(v.connectorTypes.map { $0.displayName }.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary); Image(systemName: "pencil").font(.caption) }
+                        HStack { Text("\(v.make) \(v.model)"); Spacer(); Text("\(v.batteryKwh, specifier: "%.2f") kWh • \(v.connectorTypes.map { $0.displayName }.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary); Image(systemName: "pencil").font(.caption) }
                     }
                 }
                 Button("Add vehicle") { showAddVehicle = true }
