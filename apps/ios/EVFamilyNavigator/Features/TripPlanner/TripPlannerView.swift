@@ -25,6 +25,12 @@ struct TripPlannerView: View {
             if let e = vm.error { ErrorBanner(message: e) }
             Button(vm.isPlanning ? "Planning…" : "Plan trip") { Task { await vm.plan() } }
                 .disabled(vm.isPlanning).buttonStyle(.borderedProminent)
+            if let trip = vm.plannedTrip {
+                Button("Start navigation") {
+                    container.activeTrip = trip
+                    container.selectedTab = 1
+                }.buttonStyle(.borderedProminent)
+            }
             if vm.routeOptions.count > 1 {
                 Section("Route options") {
                     ForEach(Array(vm.routeOptions.enumerated()), id: \.offset) { index, option in
@@ -80,10 +86,6 @@ struct TripPlannerView: View {
                     NavigationLink(destination: TripDetailView(trip: trip)) {
                         Text("\(trip.destination.name) • \(trip.totalMinutes.map { String($0) } ?? "—") min • arrival \(trip.arrivalSoc.map { String(Int($0.percent)) } ?? "—")%")
                     }
-                    Button("Start navigation") {
-                        container.activeTrip = trip
-                        container.selectedTab = 1
-                    }.buttonStyle(.borderedProminent)
                     ShareLink(item: shareText(trip)) { Label("Share ETA", systemImage: "square.and.arrow.up") }
                     NavigationLink(destination: FamilyStopDiscoveryView(trip: trip)) { Text("Family stops along route") }
                     NavigationLink(destination: ChargingDiscoveryView()) { Text("Charging stops") }
