@@ -5,6 +5,9 @@ struct SettingsView: View {
     @AppStorage("preferredConnector") var preferredConnector = "CCS"
     @AppStorage("avoidTolls") var avoidTolls = false
     @AppStorage("voiceGuidance") var voiceGuidance = true
+    @AppStorage("lessChattyVoice") var lessChattyVoice = false
+    @AppStorage("childReminder") var childReminder = false
+    @AppStorage("overSpeedVoice") var overSpeedVoice = true
     @AppStorage("offlineMapsEnabled") var offlineMaps = false
     @AppStorage("unitSystem") var unitSystem = "metric"
     @AppStorage("ltaDataMallKey") var ltaDataMallKey = ""
@@ -20,6 +23,9 @@ struct SettingsView: View {
                 }
                 Toggle("Avoid tolls", isOn: $avoidTolls)
                 Toggle("Voice guidance", isOn: $voiceGuidance)
+                Toggle("Less chatty voice (turns + arrival only)", isOn: $lessChattyVoice)
+                Toggle("Child reminder on arrival", isOn: $childReminder)
+                Toggle("Over-speed voice warning", isOn: $overSpeedVoice)
                 Picker("Units", selection: $unitSystem) { Text("Metric").tag("metric"); Text("Imperial").tag("imperial") }
             }
             Section("Charging") {
@@ -52,7 +58,12 @@ struct SettingsView: View {
                     Task { await container.authService.signOut(); container.session = .signedOut }
                 }
             }
-            Section("About") { Text("EV Family Navigator • Singapore launch"); Text("Privacy: location is used only for routing and nearby search. API keys stay on this phone.") }
+            Section("About") {
+                Text("EV Family Navigator • Singapore launch")
+                Text("Privacy: location is used only for routing and nearby search. API keys stay on this phone.")
+                Text("ERP rates as of \(TollData.ratesAsOf); PLUS tolls are Class 1 segment estimates. Speed limits are estimates from LTA general rules — posted signs govern. Map data © Apple Maps.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }.navigationTitle("Settings")
     }
 }
