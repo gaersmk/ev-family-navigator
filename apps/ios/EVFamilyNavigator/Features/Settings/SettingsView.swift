@@ -29,22 +29,27 @@ struct SettingsView: View {
                 Picker("Units", selection: $unitSystem) { Text("Metric").tag("metric"); Text("Imperial").tag("imperial") }
             }
             Section("Charging") {
-                Picker("My connector", selection: $preferredConnector) {
+                Picker(selection: $preferredConnector) {
                     Text("CCS2").tag("CCS")
                     Text("Type 2").tag("Type2")
                     Text("CHAdeMO").tag("CHAdeMO")
                     Text("NACS").tag("NACS")
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("My connector")
+                        InfoButton(title: "My connector", message: "Chargers with known connectors are sorted/filtered to yours, like Waze plug-type search. Unknown-connector stations still show.")
+                    }
                 }
-                Text("Chargers with known connectors are filtered to yours, like Waze plug-type search.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Live data keys (stored on this phone only)") {
-                SecureField("LTA DataMall AccountKey", text: $ltaDataMallKey)
-                Text("Free from datamall.lta.gov.sg — live Singapore traffic incidents, updated about every 2 minutes.")
-                    .font(.caption).foregroundStyle(.secondary)
-                SecureField("OpenChargeMap API key", text: $openChargeMapKey)
-                Text("Free from openchargemap.org — charger connector, power and status where listed.")
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    SecureField("LTA DataMall AccountKey", text: $ltaDataMallKey)
+                    InfoButton(title: "LTA DataMall AccountKey", message: "Free from datamall.lta.gov.sg — live Singapore traffic incidents (about every 2 minutes), parking lots and EV charging availability/prices. Stored on this phone only.")
+                }
+                HStack(spacing: 6) {
+                    SecureField("OpenChargeMap API key", text: $openChargeMapKey)
+                    InfoButton(title: "OpenChargeMap API key", message: "Free from openchargemap.org — charger connector, power and status where listed. Stored on this phone only.")
+                }
             }
             Section("Offline maps") {
                 Toggle("Enable offline maps", isOn: $offlineMaps)
@@ -59,10 +64,11 @@ struct SettingsView: View {
                 }
             }
             Section("About") {
-                Text("EV Family Navigator • Singapore launch")
-                Text("Privacy: location is used only for routing and nearby search. API keys stay on this phone.")
-                Text("ERP rates as of \(TollData.ratesAsOf); PLUS tolls are Class 1 segment estimates. Speed limits are estimates from LTA general rules — posted signs govern. Map data © Apple Maps.")
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text("EV Family Navigator • Singapore launch")
+                    Spacer()
+                    InfoButton(title: "About", message: "Location is used only for routing and nearby search. API keys stay on this phone. ERP rates as of \(TollData.ratesAsOf); PLUS tolls are Class 1 segment estimates. Speed limits are estimates from LTA general rules — posted signs govern. Map data © Apple Maps.")
+                }
             }
         }.navigationTitle("Settings")
     }
