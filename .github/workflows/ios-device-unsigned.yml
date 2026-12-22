@@ -77,3 +77,14 @@ jobs:
         with:
           name: EVFamilyNavigator-unsigned-ipa
           path: EVFamilyNavigator-unsigned.ipa
+
+      - name: Publish SideStore release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0-build122
+          name: EV Family Navigator build 122
+          files: EVFamilyNavigator-unsigned.ipa
+          body: |
+            SideStore build 122 unsigned IPA for sideloading.
+permissions:
+ contents: write
