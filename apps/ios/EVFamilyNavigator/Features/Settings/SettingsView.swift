@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage("unitSystem") var unitSystem = "metric"
     @AppStorage("ltaDataMallKey") var ltaDataMallKey = ""
     @AppStorage("openChargeMapKey") var openChargeMapKey = ""
+    @AppStorage("googlePlacesKey") var googlePlacesKey = ""
     var body: some View {
         Form {
             Section("Preferred route") {
@@ -48,7 +49,11 @@ struct SettingsView: View {
                 }
                 HStack(spacing: 6) {
                     SecureField("OpenChargeMap API key", text: $openChargeMapKey)
-                    InfoButton(title: "OpenChargeMap API key", message: "Free from openchargemap.org — charger connector, power and status where listed. Stored on this phone only.")
+                    InfoButton(title: "OpenChargeMap API key", message: "Free from openchargemap.org — charger connector, power, status and exact station photos where listed. Stored on this phone only.")
+                }
+                HStack(spacing: 6) {
+                    SecureField("Google Places API key (photos)", text: $googlePlacesKey)
+                    InfoButton(title: "Google Places API key", message: "Optional, for charging-station photos where OpenChargeMap has none. Needs a Google Cloud billing account with Places API (New) enabled and a restricted API key. First 1,000 photo requests/month free, then US$7 per 1,000; the app caps lookups and caches photos to stay in the free tier. Stored on this phone only — never sent to Muse or committed.")
                 }
             }
             Section("Offline maps") {
