@@ -14,16 +14,33 @@ struct HomeView: View {
     }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(greeting).font(.title2.bold())
+            VStack(alignment: .leading, spacing: 16) {
+                // Planning-screen hero: Mystic Purple ambient gradient,
+                // green battery ring. No hotlinked car photo (licensing);
+                // a bundled/own photo can replace the gradient later.
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(greeting).font(.title2.bold()).foregroundStyle(.white)
                         Text(container.vehicleService.defaultVehicle.map { "\($0.make) \($0.model)" } ?? "Add your vehicle")
-                            .foregroundStyle(.secondary)
+                            .font(.headline).foregroundStyle(.white)
+                        if container.vehicleService.defaultVehicle?.make == "Dongfeng" {
+                            Text("Mystic Purple").font(.caption.bold())
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
+                        HStack(spacing: 8) {
+                            PulsingBolt()
+                            Text("Ready when you are").font(.caption)
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
                     }
                     Spacer()
                     SocRing(soc: vm.currentSoc)
                 }
+                .padding(16)
+                .background(
+                    LinearGradient(colors: [EVTheme.ambientTop, EVTheme.mysticPurple.opacity(0.65)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 24))
                 if let trip = container.activeTrip {
                     Button {
                         container.selectedTab = 1
@@ -49,19 +66,13 @@ struct HomeView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     ForEach(vm.nearbyChargers) { s in
                         NavigationLink(destination: ChargingStationDetailView(station: s)) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(s.name).foregroundStyle(.primary)
-                                    Text(s.source == "demo" ? "Demo data" : (s.address ?? "Apple Maps"))
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer()
-                                if s.maxKw > 0 {
-                                    Text("\(Int(s.maxKw)) kW").font(.caption).foregroundStyle(.secondary)
-                                }
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                            }
+                            ChargingStationCard(
+                                station: s,
+                                distanceMetres: s.coordinate.distance(
+                                    to: container.locationService.coordinate
+                                        ?? LocalData.defaultCoordinate))
                         }
+                        .buttonStyle(.plain)
                     }
                     if vm.nearbyChargers.isEmpty { Text("No chargers nearby yet — enable location.").font(.footnote).foregroundStyle(.secondary) }
                 }
@@ -81,8 +92,9 @@ struct HomeView: View {
                 }
                 .buttonStyle(.bordered)
                 .font(.subheadline)
-            }.padding()
+            }.padding(16)
         }
+        .background(AmbientBackground())
         .navigationTitle("Home")
         .task { vm.configure(container); await vm.load() }
         .onAppear { container.locationService.requestPermission(); container.locationService.start() }
