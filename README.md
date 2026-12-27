@@ -53,3 +53,20 @@ Open `apps/ios/EVFamilyNavigator.xcodeproj` (generate with XcodeGen: `scripts/ge
 - [x] Phase 14 — Quality
 - [x] Phase 15 — DevOps
 - [ ] Next: compile on macOS (Xcode 16 / .NET 9), wire live provider keys in Key Vault, App Store submission
+
+## Charging photos, lot info, UI polish (28 Dec 2026, local only)
+- Every charging card: photo (OpenChargeMap `MediaItems` exact photo first,
+  then Google Places photo if the user's key is in Settings), small
+  translucent lot pill bottom-left inside the photo, name/distance,
+  operator/kW/price sub-line, photo-source badge, availability, green bar.
+  No licensed photo yet = labelled "Photo pending" placeholder, never a
+  fake/example photo. Lot unknown = "Lot not listed", never invented.
+- SG lot/level + live status/price from LTA DataMall `EVChargingPoints`
+  (`chargingPoints[].position`, e.g. "L1 Lot 123"; `plugTypes[].evIds[]`
+  status). Google Places lookups capped at 12/load and cached on-device
+  (1,000 free photo requests/month, then US$7/1,000; billing account and
+  restricted key required, key stored on phone only).
+- Mystic Purple ambient gradient + green ring/bars on planning screens
+  only; no animation over live navigation; no hotlinked car photo.
+- Local parse-check only so far: GitHub upload, CI build/screenshots and
+  any IPA still pending (IPA needs a fresh ask).
