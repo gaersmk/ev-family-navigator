@@ -1,6 +1,168 @@
 import SwiftUI
 import MapKit
 
+/// Small translucent glass lot pill, bottom-left of the photo.
+/// Caption-size so it never obstructs the station photo (28 Dec 2026).
+struct LotPill: View {
+    let station: ChargingStation
+    private var compactText: String {
+        if let lot = station.lotInfo, !lot.trimmingCharacters(in: .whitespaces).isEmpty {
+            return lot
+        }
+        return "Lot not listed"
+    }
+    var body: some View {
+        Text(compactText)
+            .font(.caption.bold())
+            .lineLimit(1)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.green.opacity(0.55), lineWidth: 1))
+            .foregroundStyle(.primary)
+            .accessibilityLabel(station.lotInfo.map { "Lot \($0)" }
+                ?? "Lot not listed, check signage")
+    }
+}
+
+/// Station photo with lot pill overlay. No licensed photo yet shows a
+/// clearly labelled placeholder — never a fake/example photo.
+struct StationPhotoView: View {
+    let station: ChargingStation
+    var height: CGFloat = 144
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if let first = station.photoUrls.first, let url = URL(string: first) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    case .failure:
+                        placeholder
+                    default:
+                        ZStack { placeholder; ProgressView() }
+                    }
+                }
+            } else {
+                placeholder
+            }
+            LotPill(station: station).padding(8)
+        }
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .clipped()
+    }
+    private var placeholder: some View {
+        ZStack {
+            LinearGradient(colors: [EVTheme.ambientTop, EVTheme.mysticPurple.opacity(0.55)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            VStack(spacing: 8) {
+                PulsingBolt().font(.title)
+                Text("No exact photo yet")
+                    .font(.caption.bold()).foregroundStyle(.white)
+                Text("Photo pending — check signage on arrival")
+                    .font(.caption).foregroundStyle(.white.opacity(0.85))
+            }.padding(16)
+        }
+    }
+}
+
+
+/// Locked charging-card format (28 Dec 2026, preview widget-c75919f6):
+/// photo container relative, small translucent lot pill absolute
+/// bottom-left INSIDE photo (8pt inset), 16pt card padding, name left /
+/// distance right same baseline, 12pt sub line, badge left /
+/// availability right, green bar below, 8pt grid, max 4 type sizes
+/// (32 hero / 16 name / 12 sub+chip), no cut-off at phone width.
+struct ChargingStationCard: View {
+    let station: ChargingStation
+    let distanceMetres: Double?
+    private var distanceText: String {
+        guard let d = distanceMetres else { return "" }
+        return d < 1000 ? "\(Int(d.rounded())) m"
+            : String(format: "%.1f km", d / 1000)
+    }
+    private var subLine: String {
+        var parts: [String] = []
+        if let op = OperatorRegistry.match(operatorName: station.operatorName,
+                                           stationName: station.name) {
+            parts.append(op.name)
+        } else if let o = station.operatorName, !o.isEmpty { parts.append(o) }
+        if station.maxKw > 0 { parts.append("\(Int(station.maxKw)) kW") }
+        if let price = station.chargers.compactMap({ $0.pricePerKwh }).first {
+            parts.append(String(format: "S$%.2f/kWh", price.major))
+        } else if let op = OperatorRegistry.match(operatorName: station.operatorName,
+                                                  stationName: station.name) {
+            parts.append(op.typicalPrice)
+        }
+        if station.source == "demo" { parts.append("Demo data") }
+        return parts.joined(separator: " · ")
+    }
+    private var badgeText: String {
+        if station.photoUrls.isEmpty { return "Photo pending" }
+        if station.photoSourceLabel?.contains("Google") == true { return "Google photo" }
+        return "Exact photo"
+    }
+    private var availabilityText: String {
+        if station.source == "ltaDataMall" && !station.chargers.isEmpty {
+            return "\(station.availableCount)/\(station.chargers.count) available"
+        }
+        if station.source == "demo" { return "Demo" }
+        return "Check operator app"
+    }
+    private var availabilityFraction: Double {
+        guard !station.chargers.isEmpty else { return 0 }
+        return Double(station.availableCount) / Double(station.chargers.count)
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            StationPhotoView(station: station, height: 144)
+                .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(station.name)
+                    .font(.system(size: 16, weight: .semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(distanceText)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.green)
+                    .lineLimit(1)
+            }
+            Text(subLine)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(badgeText)
+                    .font(.system(size: 12, weight: .bold))
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Color.purple.opacity(0.35), in: Capsule())
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(availabilityText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.15))
+                    Capsule().fill(
+                        LinearGradient(colors: [.green, Color(red: 0.2, green: 1, blue: 0.67)],
+                                       startPoint: .leading, endPoint: .trailing))
+                        .frame(width: geo.size.width * availabilityFraction)
+                }
+            }
+            .frame(height: 8)
+            .accessibilityLabel(availabilityText)
+        }
+        .padding(16)
+        .background(Color.white.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24)
+            .stroke(Color.white.opacity(0.16), lineWidth: 1))
+    }
+}
+
 struct ChargingDiscoveryView: View {
     @EnvironmentObject var container: AppContainer
     @State private var searchText = ""
@@ -34,17 +196,19 @@ struct ChargingDiscoveryView: View {
             }.pickerStyle(.segmented)
             ForEach(container.chargingService.filtered) { s in
                 NavigationLink(destination: ChargingStationDetailView(station: s)) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(s.name).font(.headline)
-                        Text(subtitle(for: s))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        if let w = s.predictedWaitMinutes { Text("Predicted wait ~\(w) min").font(.caption).foregroundStyle(.orange) }
-                    }
+                    ChargingStationCard(
+                        station: s,
+                        distanceMetres: s.coordinate.distance(
+                            to: searchCentre ?? container.locationService.coordinate
+                                ?? LocalData.defaultCoordinate))
                 }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
             Section {
                 Text("All operators (SG + MY)")
-                Text("Researched \(OperatorRegistry.researchedDate). Prices are typical and site-specific — check the operator app. SG live availability/price via LTA DataMall when your free key is entered in Settings. Malaysia has no public live feed, so availability there is unknown.")
+                Text("Researched \(OperatorRegistry.researchedDate). Prices are typical and site-specific — check the operator app. SG live availability/price and lot/level via LTA DataMall when your free key is entered in Settings. Station photos: OpenChargeMap, then Google Places if your key is entered; no photo yet is labelled, never faked. Malaysia has no public live feed, so availability there is unknown.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(OperatorRegistry.all) { op in
                     VStack(alignment: .leading, spacing: 2) {
@@ -62,6 +226,8 @@ struct ChargingDiscoveryView: View {
             Text("SG live availability + price: LTA DataMall (enter free key in Settings). Malaysia: no public live feed exists — availability unknown, check operator app. Prices typical, site-specific.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        .scrollContentBackground(.hidden)
+        .background(AmbientBackground())
         .navigationTitle("Charging")
         .task { await load() }
         .refreshable { await load() }
@@ -69,28 +235,7 @@ struct ChargingDiscoveryView: View {
     private func load() async {
         await container.chargingService.nearby(searchCentre ?? container.locationService.coordinate ?? LocalData.defaultCoordinate)
     }
-    private func subtitle(for s: ChargingStation) -> String {
-        var parts: [String] = []
-        if let op = OperatorRegistry.match(operatorName: s.operatorName, stationName: s.name) {
-            parts.append(op.name)
-        } else if let o = s.operatorName, !o.isEmpty { parts.append(o) }
-        if s.maxKw > 0 { parts.append("\(Int(s.maxKw)) kW") }
-        if s.source == "ltaDataMall" && !s.chargers.isEmpty {
-            parts.append("\(s.availableCount)/\(s.chargers.count) available (live)")
-            if let price = s.chargers.compactMap({ $0.pricePerKwh }).first {
-                parts.append(String(format: "S$%.2f/kWh", price.major))
-            }
-        } else if let op = OperatorRegistry.match(operatorName: s.operatorName, stationName: s.name) {
-            parts.append(op.typicalPrice)
-            parts.append("Availability: check operator app")
-        } else {
-            parts.append("Availability unknown")
-        }
-        if s.source == "demo" { parts.append("Demo data") }
-        else if let a = s.address, !a.isEmpty { parts.append(a) }
-        else if s.source == "appleMaps" { parts.append("Apple Maps") }
-        return parts.joined(separator: " • ")
-    }
+
 }
 struct ChargingStationDetailView: View {
     let station: ChargingStation
@@ -100,6 +245,53 @@ struct ChargingStationDetailView: View {
     var body: some View {
         List {
             Section {
+                if station.photoUrls.isEmpty {
+                    StationPhotoView(station: station, height: 192)
+                        .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
+                        .listRowInsets(EdgeInsets())
+                } else {
+                    TabView {
+                        ForEach(Array(station.photoUrls.enumerated()), id: \.offset) { _, urlString in
+                            ZStack(alignment: .bottomLeading) {
+                                if let url = URL(string: urlString) {
+                                    AsyncImage(url: url) { phase in
+                                        switch phase {
+                                        case .success(let image):
+                                            image.resizable().scaledToFill()
+                                        case .failure:
+                                            StationPhotoView(station: station, height: 224)
+                                        default:
+                                            ZStack {
+                                                StationPhotoView(station: station, height: 224)
+                                                ProgressView()
+                                            }
+                                        }
+                                    }
+                                }
+                                LotPill(station: station).padding(8)
+                            }
+                            .frame(height: 224)
+                            .clipped()
+                        }
+                    }
+                    .tabViewStyle(.page)
+                    .frame(height: 224)
+                    .clipShape(RoundedRectangle(cornerRadius: EVTheme.corner))
+                    .listRowInsets(EdgeInsets())
+                }
+                if let label = station.photoSourceLabel {
+                    Text(label).font(.caption).foregroundStyle(.secondary)
+                }
+                LabeledContent {
+                    Text(station.lotInfo ?? "Not listed — check signage")
+                        .multilineTextAlignment(.trailing)
+                } label: { Label("Level / lot", systemImage: "parkingsign.square.fill") }
+                if let notes = station.accessNotes, !notes.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Finding it", systemImage: "signpost.right.fill").font(.headline)
+                        Text(notes).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
                 if let a = station.address, !a.isEmpty { Text(a) }
                 Text(station.source == "demo"
                      ? "Demo data — not a real charger listing."
@@ -132,8 +324,6 @@ struct ChargingStationDetailView: View {
                     let originCoord = container.locationService.coordinate ?? LocalData.defaultCoordinate
                     let origin = Waypoint(kind: .origin, name: "Current location", coordinate: originCoord)
                     let dest = Waypoint(kind: .chargingStop, name: station.name, coordinate: station.coordinate)
-                    // Plan by coordinate: use the station name so search resolves nearby,
-                    // then hand the trip to the Navigate tab.
                     if let trip = await container.tripService.plan(origin: origin, destination: dest, vehicle: vehicle,
                                                                     startSoc: VehicleService.storedCurrentSoc, childAges: [], avoidTolls: false) {
                         container.activeTrip = trip
@@ -149,6 +339,9 @@ struct ChargingStationDetailView: View {
                 item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
             }
             if let m = message { Text(m).font(.footnote).foregroundStyle(.red) }
-        }.navigationTitle(station.name)
+        }
+        .scrollContentBackground(.hidden)
+        .background(AmbientBackground())
+        .navigationTitle(station.name)
     }
 }
